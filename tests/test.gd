@@ -2,11 +2,14 @@ extends SceneTree
 
 const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
 const GRIP_RULES: Script = preload("res://scripts/physics/grip_rules.gd")
+const GRIP_RULES_014C: Script = preload("res://scripts/physics/grip_rules_014c.gd")
 const TWO_BONE_IK: Script = preload("res://scripts/astronaut/two_bone_ik.gd")
 const ANGULAR_SERVO: Script = preload("res://scripts/physics/angular_servo.gd")
 const PHYSICS_UNITS: Script = preload("res://scripts/physics/physics_units.gd")
 const HUMAN_MASS: Script = preload("res://scripts/astronaut/human_mass_profile.gd")
-const ASTRONAUT_RIG: Script = preload("res://scripts/astronaut/astronaut_rig_014b.gd")
+const ASTRONAUT_RIG: Script = preload("res://scripts/astronaut/astronaut_rig_014c.gd")
+const ASTRONAUT_RIG_014B: Script = preload("res://scripts/astronaut/astronaut_rig_014b.gd")
+const HAND_BODY_014C: Script = preload("res://scripts/astronaut/hand_body_014c.gd")
 
 var _failures: int = 0
 var _assertions: int = 0
@@ -20,6 +23,7 @@ func _run_tests() -> void:
 	_test_angular_servo()
 	_test_si_units_and_anthropometry()
 	_test_kick_calibration()
+	_test_input_controller_calibration()
 
 	var main_scene: Node = MAIN_SCENE.instantiate()
 	root.add_child(main_scene)
@@ -130,6 +134,7 @@ func _test_hands_and_room(astronaut: Node, main_scene: Node) -> void:
 	var right_hand: RigidBody2D = astronaut.get("right_hand") as RigidBody2D
 	_check(is_instance_valid(left_hand), "Left hand body exists")
 	_check(is_instance_valid(right_hand), "Right hand body exists")
+	_check(is_instance_valid(right_hand) and right_hand.has_method("apply_mouse_motion"), "Scene creates 0.1.4c relative-control hand bodies")
 	if is_instance_valid(right_hand):
 		var estimated_force_n: Vector2 = right_hand.call("estimate_hand_load", right_hand.global_position + Vector2(100.0, 0.0))
 		_check(estimated_force_n.length() > 0.0, "Hand load estimator returns SI force for displaced target")
@@ -145,19 +150,118 @@ func _test_hands_and_room(astronaut: Node, main_scene: Node) -> void:
 	var crate: PhysicsBody2D = room.get_node_or_null("CargoBox_Small") as PhysicsBody2D
 	_check(is_instance_valid(crate), "Room creates a test cargo box")
 	if is_instance_valid(right_hand) and is_instance_valid(crate):
+		right_hand.call("set_control_active", true)
 		var grabbed: bool = bool(right_hand.call("try_grab_body", crate))
 		_check(grabbed, "Hand can attach to a grabbable body")
 		_check(bool(right_hand.get("is_gripping")), "Successful attachment enters gripping state")
-		var grip_joint: PinJoint2D = right_hand.get("grip_joint") as PinJoint2D
+		var grip_spring: DampedSpringJoint2D = right_hand.get("grip_spring") as DampedSpringJoint2D
 		_check(
-			is_instance_valid(grip_joint)
-			and grip_joint.get_node_or_null(grip_joint.node_a) == right_hand
-			and grip_joint.get_node_or_null(grip_joint.node_b) == crate,
-			"Grip joint paths resolve to hand and cargo body"
+			is_instance_valid(grip_spring)
+			and grip_spring.get_node_or_null(grip_spring.node_a) == right_hand
+			and grip_spring.get_node_or_null(grip_spring.node_b) == crate,
+			"Damped grip spring connects hand to contacted object"
 		)
-		right_hand.call("release_grip")
-		_check(not bool(right_hand.get("is_gripping")), "Releasing removes grip state")
-		_check(right_hand.get("grip_joint") == null, "Releasing clears grip joint reference")
+		_check(bool(right_hand.get("is_relative_mode")), "Successful grip switches hand to relative mouse control")
+		_check(right_hand.collision_layer == 0 and right_hand.collision_mask == 0, "Attached hand suppresses contact collision impulses")
+		var initial_target: Vector2 = right_hand.get("control_target_world")
+		right_hand.call("apply_mouse_motion", Vector2(10.0, 0.0), Vector2(100.0, 0.0), Vector2(600.0, 0.0))
+		var moved_target: Vector2 = right_hand.get("control_target_world")
+		_check(is_equal_approx(moved_target.x - initial_target.x, 10.0), "Relative mouse displacement moves hand target by calibrated ratio")
+		var grab_sensor: Area2D = right_hand.get_node_or_null("GrabSensor") as Area2D
+		var sensor_collision: CollisionShape2D = grab_sensor.get_child(0) as CollisionShape2D if is_instance_valid(grab_sensor) else null
+		var sensor_circle: CircleShape2D = sensor_collision.shape as CircleShape2D if is_instance_valid(sensor_collision) else null
+		_check(
+			is_instance_valid(sensor_circle) and is_equal_approx(sensor_circle.radius, 7.5),
+			"Capture sensor begins grip just before physical hand contact"
+		)
+		_check(
+			is_equal_approx(HAND_BODY_014C.spring_damping_coefficient_ns_per_m_014c(0.4575, 2200.0, 0.92), 58.37470685),
+			"Grip load estimation derives damping from effective mass and damping ratio"
+		)
+		var original_hand_position: Vector2 = right_hand.global_position
+		var original_hand_velocity: Vector2 = right_hand.linear_velocity
+		var original_target_velocity: Vector2 = (crate as RigidBody2D).linear_velocity
+		var original_target_spin: float = (crate as RigidBody2D).angular_velocity
+		right_hand.linear_velocity = Vector2.ZERO
+		(crate as RigidBody2D).linear_velocity = Vector2.ZERO
+		(crate as RigidBody2D).angular_velocity = 0.0
+		right_hand.global_position = original_hand_position + Vector2(100.0, 0.0)
+		var estimated_spring_force: float = float(right_hand.call("estimate_spring_load_n"))
+		_check(is_equal_approx(estimated_spring_force, 2200.0), "Grip spring reports its calibrated one-metre extension load")
+		right_hand.global_position = original_hand_position
+		right_hand.linear_velocity = original_hand_velocity
+		(crate as RigidBody2D).linear_velocity = original_target_velocity
+		(crate as RigidBody2D).angular_velocity = original_target_spin
+		right_hand.call("tick_stationary_latch", 0.20)
+		right_hand.call("apply_mouse_motion", Vector2(0.4, 0.0), Vector2(4.0, 0.0), Vector2(24.0, 0.0))
+		right_hand.call("apply_mouse_motion", Vector2(0.4, 0.0), Vector2(4.0, 0.0), Vector2(24.0, 0.0))
+		right_hand.call("tick_stationary_latch", 0.10)
+		_check(not bool(right_hand.get("is_latched")), "Several small mouse movements still reset the latch timer")
+		right_hand.call("apply_mouse_motion", Vector2(1.0, 0.0), Vector2(10.0, 0.0), Vector2(60.0, 0.0))
+		right_hand.call("tick_stationary_latch", 0.44)
+		_check(not bool(right_hand.get("is_latched")), "Stationary input below 0.45 seconds does not latch")
+		right_hand.call("tick_stationary_latch", 0.02)
+		_check(bool(right_hand.get("is_latched")), "Stationary grip latches after the configured delay")
+		right_hand.call("set_control_active", false)
+		_check(bool(right_hand.get("is_gripping")), "Mouse release preserves a latched physical grip")
+		right_hand.call("unlock_latch")
+		_check(not bool(right_hand.get("is_latched")), "Next press can clear a hand latch")
+		_check(not bool(right_hand.get("is_gripping")), "Unlocking a latched grip releases its spring")
+		_check(right_hand.get("grip_spring") == null, "Unlocking clears the damped grip spring")
+		_check(right_hand.collision_layer == 2 and right_hand.collision_mask == 1, "Unlocking restores hand-to-world collision")
+		# A fast approach is suppressed until the sensor exits and the user
+		# deliberately moves the mouse away, preventing a delayed re-grab.
+		right_hand.call("_on_grab_sensor_body_exited", crate)
+		right_hand.set("_capture_cooldown", 0.0)
+		right_hand.call("set_control_active", true)
+		right_hand.set("latest_mouse_speed_px_s", 1800.0)
+		var fast_grab: bool = bool(right_hand.call("try_grab_body", crate))
+		_check(not fast_grab, "Fast approaches do not auto-capture a surface")
+		_check(right_hand.get("_suppressed_capture_target") == crate, "Fast contact stays suppressed until the sensor is exited")
+		right_hand.call("_on_grab_sensor_body_exited", crate)
+		_check(right_hand.get("_suppressed_capture_target") == crate, "Fast approach remains suppressed after the hand bounces clear")
+		right_hand.call("apply_mouse_motion", Vector2(30.0, 0.0), Vector2(30.0, 0.0), Vector2.ZERO)
+		_check(right_hand.get("_suppressed_capture_target") == null, "Deliberate mouse retreat re-enables capture")
+		right_hand.set("latest_mouse_speed_px_s", 0.0)
+		right_hand.set("_capture_cooldown", 0.0)
+		# Latching before contact must not prevent a controlled approach from
+		# completing the grip when the hand reaches the proximity sensor.
+		right_hand.call("set_control_target", right_hand.global_position + Vector2(12.0, 0.0))
+		right_hand.call("latch_current_target")
+		right_hand.call("set_control_active", false)
+		var latched_before_contact: bool = bool(right_hand.call("try_grab_body", crate))
+		_check(latched_before_contact, "A free-space latch can capture a surface after mouse release")
+		_check(bool(right_hand.get("is_latched")) and bool(right_hand.get("is_gripping")), "Capture preserves a pre-existing latch")
+		var precontact_target: Vector2 = right_hand.call("get_effective_target_world")
+		_check(precontact_target.distance_to(right_hand.get("latched_target_world")) < 0.01, "Pre-contact latch preserves its target after attachment")
+		right_hand.call("unlock_latch")
+		right_hand.call("set_control_active", false)
+		# Sustained spring overload must release the grip and suppress immediate
+		# auto-recapture until the hand has actually left the sensor.
+		right_hand.call("_on_grab_sensor_body_exited", crate)
+		right_hand.set("_capture_cooldown", 0.0)
+		right_hand.call("set_control_active", true)
+		var overload_grabbed: bool = bool(right_hand.call("try_grab_body", crate))
+		_check(overload_grabbed, "A released hand can establish a new grip after leaving the prior contact")
+		if overload_grabbed:
+			var slip_test_position: Vector2 = right_hand.global_position
+			var slip_test_hand_velocity: Vector2 = right_hand.linear_velocity
+			var slip_test_target_velocity: Vector2 = (crate as RigidBody2D).linear_velocity
+			var slip_test_target_spin: float = (crate as RigidBody2D).angular_velocity
+			right_hand.linear_velocity = Vector2.ZERO
+			(crate as RigidBody2D).linear_velocity = Vector2.ZERO
+			(crate as RigidBody2D).angular_velocity = 0.0
+			right_hand.global_position = slip_test_position + Vector2(100.0, 0.0)
+			right_hand.call("_physics_process", 0.15)
+			_check(not bool(right_hand.get("is_gripping")), "Sustained overload causes a grip slip")
+			_check(right_hand.get("_suppressed_capture_target") == crate, "A slipped hand cannot immediately re-grab the same surface")
+			right_hand.call("_on_grab_sensor_body_exited", crate)
+			_check(right_hand.get("_suppressed_capture_target") == null, "Leaving proximity re-enables capture after a slip")
+			right_hand.global_position = slip_test_position
+			right_hand.linear_velocity = slip_test_hand_velocity
+			(crate as RigidBody2D).linear_velocity = slip_test_target_velocity
+			(crate as RigidBody2D).angular_velocity = slip_test_target_spin
+		right_hand.call("set_control_active", false)
 
 func _test_equipment_integration(astronaut: Node) -> void:
 	astronaut.call("set_suit_equipped", true)
@@ -211,7 +315,7 @@ func _test_render_hierarchy(astronaut: Node) -> void:
 		"LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
 		"RightUpperLeg", "RightLowerLeg", "RightFoot"
 	])
-	var actual_order: PackedStringArray = ASTRONAUT_RIG.get_leg_render_order()
+	var actual_order: PackedStringArray = ASTRONAUT_RIG_014B.get_leg_render_order()
 	_check(actual_order == expected_order, "Complete right leg renders over every element of the left leg")
 	var torso: RigidBody2D = astronaut.get("torso") as RigidBody2D
 	var head: RigidBody2D = astronaut.get("head") as RigidBody2D
@@ -250,18 +354,44 @@ func _test_si_units_and_anthropometry() -> void:
 	_check(is_equal_approx(float(HUMAN_MASS.segment_mass("foot", 2)), 1.0275), "Foot fraction is assigned in full per side")
 
 func _test_kick_calibration() -> void:
-	_check(is_equal_approx(ASTRONAUT_RIG.kick_torque_for_charge_014b(0.0), 45.0), "Kick charge clamps to 45 N*m minimum extension torque")
-	_check(is_equal_approx(ASTRONAUT_RIG.kick_torque_for_charge_014b(0.75), 135.0), "Maximum kick charge reaches 135 N*m extension torque")
+	_check(is_equal_approx(ASTRONAUT_RIG_014B.kick_torque_for_charge_014b(0.0), 45.0), "Kick charge clamps to 45 N*m minimum extension torque")
+	_check(is_equal_approx(ASTRONAUT_RIG_014B.kick_torque_for_charge_014b(0.75), 135.0), "Maximum kick charge reaches 135 N*m extension torque")
 	_check(
-		ASTRONAUT_RIG.kick_torque_for_charge_014b(0.4) > ASTRONAUT_RIG.kick_torque_for_charge_014b(0.1),
+		ASTRONAUT_RIG_014B.kick_torque_for_charge_014b(0.4) > ASTRONAUT_RIG_014B.kick_torque_for_charge_014b(0.1),
 		"Longer kick charge produces greater extension torque"
 	)
-	var hip_max_left: float = ASTRONAUT_RIG.kick_hip_relative_target_014b(Vector2.RIGHT, 0.0)
-	var hip_max_right: float = ASTRONAUT_RIG.kick_hip_relative_target_014b(Vector2.LEFT, 0.0)
-	var hip_neutral: float = ASTRONAUT_RIG.kick_hip_relative_target_014b(Vector2.DOWN, 0.0)
+	var hip_max_left: float = ASTRONAUT_RIG_014B.kick_hip_relative_target_014b(Vector2.RIGHT, 0.0)
+	var hip_max_right: float = ASTRONAUT_RIG_014B.kick_hip_relative_target_014b(Vector2.LEFT, 0.0)
+	var hip_neutral: float = ASTRONAUT_RIG_014B.kick_hip_relative_target_014b(Vector2.DOWN, 0.0)
 	_check(is_equal_approx(hip_max_left, deg_to_rad(-38.0)), "Kick hip target clamps to negative anatomical limit")
 	_check(is_equal_approx(hip_max_right, deg_to_rad(38.0)), "Kick hip target clamps to positive anatomical limit")
 	_check(is_zero_approx(hip_neutral), "Straight extension target aligns with a down-screen leg")
+
+
+func _test_input_controller_calibration() -> void:
+	_check(
+		ASTRONAUT_RIG.arm_effort_for_distance_014c(0.8, 0.95)
+		> ASTRONAUT_RIG.arm_effort_for_distance_014c(0.1, 0.95),
+		"Arm effort increases with cursor-to-hand distance"
+	)
+	_check(
+		ASTRONAUT_RIG.arm_effort_for_distance_014c(0.0, 0.95) >= 0.14,
+		"Arm controller retains a low minimum holding effort"
+	)
+	_check(
+		ASTRONAUT_RIG.stationary_input_should_latch_014c(0.45),
+		"Stationary input reaching 0.45 s can latch"
+	)
+	_check(
+		not ASTRONAUT_RIG.stationary_input_should_latch_014c(0.44),
+		"Motion before 0.45 s does not satisfy the latch timer"
+	)
+	_check(
+		ASTRONAUT_RIG.kick_push_direction_from_surface_normal_014c(Vector2.UP).is_equal_approx(Vector2.DOWN),
+		"Kick direction pushes into the surface opposite its outward normal"
+	)
+	_check(HAND_BODY_014C.can_capture_approach_014c(1350.0), "Approach speed at the capture limit is accepted")
+	_check(not HAND_BODY_014C.can_capture_approach_014c(1350.1), "Approach speed above the capture limit is rejected")
 
 func _test_two_bone_ik() -> void:
 	var forward_solution: Dictionary = TWO_BONE_IK.solve(Vector2.ZERO, Vector2(30.0, 0.0), 20.0, 20.0, 1.0)
@@ -309,6 +439,18 @@ func _test_grip_rules() -> void:
 	clamped_surface.set_meta("grip_strength", 1.5)
 	_check(is_equal_approx(GRIP_RULES.get_strength(clamped_surface), 1.0), "Grip strength is clamped to one")
 	_check(GRIP_RULES.get_break_force(1.0) > GRIP_RULES.get_break_force(0.25), "Stronger surfaces tolerate greater applied force")
+	var ordinary_surface: StaticBody2D = StaticBody2D.new()
+	_check(is_equal_approx(GRIP_RULES_014C.get_strength(ordinary_surface), 0.35), "Ordinary physical surfaces receive default grip strength")
+	_check(GRIP_RULES_014C.can_grab(ordinary_surface), "Ordinary physical surfaces are automatically grabbable")
+	var excluded_surface: StaticBody2D = StaticBody2D.new()
+	excluded_surface.add_to_group("ungrabbable")
+	_check(is_zero_approx(GRIP_RULES_014C.get_strength(excluded_surface)), "Explicitly ungrabbable surfaces remain excluded")
+	_check(
+		2200.0 * 1.25 > GRIP_RULES_014C.get_break_force(1.0),
+		"Maximum permitted spring extension can overload even a full-strength grip"
+	)
+	ordinary_surface.free()
+	excluded_surface.free()
 	strong_surface.free()
 	weak_surface.free()
 	untagged_surface.free()
