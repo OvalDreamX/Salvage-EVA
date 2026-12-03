@@ -7,7 +7,9 @@ const TWO_BONE_IK: Script = preload("res://scripts/astronaut/two_bone_ik.gd")
 const ANGULAR_SERVO: Script = preload("res://scripts/physics/angular_servo.gd")
 const PHYSICS_UNITS: Script = preload("res://scripts/physics/physics_units.gd")
 const HUMAN_MASS: Script = preload("res://scripts/astronaut/human_mass_profile.gd")
-const ASTRONAUT_RIG: Script = preload("res://scripts/astronaut/astronaut_rig_014d.gd")
+const ASTRONAUT_RIG: Script = preload("res://scripts/astronaut/astronaut_rig_014e.gd")
+const ASTRONAUT_RIG_014C: Script = preload("res://scripts/astronaut/astronaut_rig_014c.gd")
+const ASTRONAUT_RIG_014D: Script = preload("res://scripts/astronaut/astronaut_rig_014d.gd")
 const ASTRONAUT_RIG_014B: Script = preload("res://scripts/astronaut/astronaut_rig_014b.gd")
 const HAND_BODY_014C: Script = preload("res://scripts/astronaut/hand_body_014c.gd")
 const HAND_BODY_014D: Script = preload("res://scripts/astronaut/hand_body_014d.gd")
@@ -66,14 +68,11 @@ func _test_anatomical_rig(astronaut: Node) -> void:
 	_check(int(astronaut.call("get_body_count")) == 14, "Astronaut creates 14 anatomical physics bodies")
 	_check(int(astronaut.call("get_total_physics_body_count")) == 14, "Unequipped astronaut has 14 total physics bodies")
 	_check(int(astronaut.call("get_joint_count")) == 13, "Astronaut creates 13 anatomical joints")
-	_check(int(astronaut.call("get_joint_limit_count")) == 13, "All anatomical joints have angular limits")
+	_check(int(astronaut.call("get_joint_limit_count")) == 11, "Eleven non-elbow anatomical joints retain their angular limits")
+	var left_elbow: PinJoint2D = astronaut.get_node_or_null("LeftElbowJoint") as PinJoint2D
 	var right_elbow: PinJoint2D = astronaut.get_node_or_null("RightElbowJoint") as PinJoint2D
-	_check(
-		is_instance_valid(right_elbow)
-		and is_equal_approx(right_elbow.angular_limit_lower, deg_to_rad(-155.0))
-		and is_equal_approx(right_elbow.angular_limit_upper, deg_to_rad(155.0)),
-		"Elbow permits broad rotation in both bend directions"
-	)
+	_check(is_instance_valid(left_elbow) and not left_elbow.angular_limit_enabled, "Left elbow has unrestricted 360-degree hinge rotation")
+	_check(is_instance_valid(right_elbow) and not right_elbow.angular_limit_enabled, "Right elbow has unrestricted 360-degree hinge rotation")
 	_check(int(astronaut.call("get_stabilizer_count")) == 9, "Neck, wrists and legs have posture stabilizers")
 	_check(int(astronaut.call("get_arm_controller_count")) == 2, "Both arms have IK controllers")
 	_check(is_equal_approx(float(astronaut.call("get_base_human_mass_kg")), 75.0), "Corrected anatomical mass distribution totals 75 kg")
@@ -136,7 +135,7 @@ func _test_hands_and_room(astronaut: Node, main_scene: Node) -> void:
 	_check(is_instance_valid(left_hand), "Left hand body exists")
 	_check(is_instance_valid(right_hand), "Right hand body exists")
 	_check(is_instance_valid(right_hand) and right_hand.has_method("apply_mouse_motion"), "Scene creates relative-control hand bodies")
-	_check(is_instance_valid(right_hand) and right_hand.get_script().resource_path == "res://scripts/astronaut/hand_body_014d.gd", "Scene instantiates 0.1.4d hand interaction logic")
+	_check(is_instance_valid(right_hand) and right_hand.get_script().resource_path == "res://scripts/astronaut/hand_body_014e.gd", "Scene instantiates 0.1.4e capture polling and 0.1.4d hand controls")
 	if is_instance_valid(right_hand):
 		var estimated_force_n: Vector2 = right_hand.call("estimate_hand_load", right_hand.global_position + Vector2(100.0, 0.0))
 		_check(estimated_force_n.length() > 0.0, "Hand load estimator returns SI force for displaced target")
@@ -428,49 +427,48 @@ func _test_kick_calibration() -> void:
 	_check(is_equal_approx(hip_max_right, deg_to_rad(38.0)), "Kick hip target clamps to positive anatomical limit")
 	_check(is_zero_approx(hip_neutral), "Straight extension target aligns with a down-screen leg")
 
-
 func _test_input_controller_calibration() -> void:
 	_check(
-		ASTRONAUT_RIG.arm_effort_for_distance_014c(0.8, 0.95)
-		> ASTRONAUT_RIG.arm_effort_for_distance_014c(0.1, 0.95),
+		ASTRONAUT_RIG_014C.arm_effort_for_distance_014c(0.8, 0.95)
+		> ASTRONAUT_RIG_014C.arm_effort_for_distance_014c(0.1, 0.95),
 		"Arm effort increases with cursor-to-hand distance"
 	)
 	_check(
-		ASTRONAUT_RIG.arm_effort_for_distance_014c(0.0, 0.95) >= 0.14,
+		ASTRONAUT_RIG_014C.arm_effort_for_distance_014c(0.0, 0.95) >= 0.14,
 		"Arm controller retains a low minimum holding effort"
 	)
 	_check(
-		ASTRONAUT_RIG.stationary_input_should_latch_014c(0.45),
+		ASTRONAUT_RIG_014C.stationary_input_should_latch_014c(0.45),
 		"Stationary input reaching 0.45 s can latch"
 	)
 	_check(
-		not ASTRONAUT_RIG.stationary_input_should_latch_014c(0.44),
-		"Motion before 0.45 s does not satisfy the latch timer"
+		not ASTRONAUT_RIG_014C.stationary_input_should_latch_014c(0.44),
+		"Motion before 0.45 s does not satisfy the 0.45 s latch timer"
 	)
 	_check(
-		ASTRONAUT_RIG.kick_push_direction_from_surface_normal_014c(Vector2.UP).is_equal_approx(Vector2.DOWN),
+		ASTRONAUT_RIG_014C.kick_push_direction_from_surface_normal_014c(Vector2.UP).is_equal_approx(Vector2.DOWN),
 		"Kick direction pushes into the surface opposite its outward normal"
 	)
 	_check(HAND_BODY_014C.can_capture_approach_014c(1350.0), "Approach speed at the capture limit is accepted")
 	_check(not HAND_BODY_014C.can_capture_approach_014c(1350.1), "Approach speed above the capture limit is rejected")
 	_check(
-		is_zero_approx(ASTRONAUT_RIG.kick_hip_relative_target_014d(Vector2.DOWN, 0.0)),
+		is_zero_approx(ASTRONAUT_RIG_014D.kick_hip_relative_target_014d(Vector2.DOWN, 0.0)),
 		"Kick leg target aligns with the neutral downward extension direction"
 	)
 	_check(
-		absf(ASTRONAUT_RIG.kick_hip_relative_target_014d(Vector2.LEFT, 0.0)) <= deg_to_rad(68.0) + 0.0001,
+		absf(ASTRONAUT_RIG_014D.kick_hip_relative_target_014d(Vector2.LEFT, 0.0)) <= deg_to_rad(68.0) + 0.0001,
 		"Kick hip target respects the temporary expanded joint range"
 	)
 	_check(
-		ASTRONAUT_RIG.is_kick_aim_aligned_014d(Vector2.UP, Vector2.DOWN),
+		ASTRONAUT_RIG_014D.is_kick_aim_aligned_014d(Vector2.UP, Vector2.DOWN),
 		"Kick accepts an aim direction that sends the astronaut away from the contact surface"
 	)
 	_check(
-		not ASTRONAUT_RIG.is_kick_aim_aligned_014d(Vector2.DOWN, Vector2.DOWN),
+		not ASTRONAUT_RIG_014D.is_kick_aim_aligned_014d(Vector2.DOWN, Vector2.DOWN),
 		"Kick rejects an aim direction into the contact surface"
 	)
 	_check(
-		is_equal_approx(ASTRONAUT_RIG.kick_torque_for_charge_014d(0.75), 220.0),
+		is_equal_approx(ASTRONAUT_RIG_014D.kick_torque_for_charge_014d(0.75), 220.0),
 		"Fully charged articulated kick reaches its configured 220 N*m motor torque"
 	)
 

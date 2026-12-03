@@ -36,6 +36,10 @@ func _run_tests() -> void:
 		_check(rendered_arms.size() == 4, "Both complete arm chains are drawn in the arm pass")
 		_check(int(astronaut.call("get_joint_count")) == 13, "Anatomy refactor preserves the 13-joint skeleton")
 		_check(is_equal_approx(float(astronaut.call("get_total_mass_kg")), 75.0), "Anatomy refactor preserves the 75 kg mass model")
+		var left_elbow: PinJoint2D = astronaut.get_node_or_null("LeftElbowJoint") as PinJoint2D
+		var right_elbow: PinJoint2D = astronaut.get_node_or_null("RightElbowJoint") as PinJoint2D
+		_check(is_instance_valid(left_elbow) and not left_elbow.angular_limit_enabled, "Left elbow hinge has unrestricted 360-degree rotation")
+		_check(is_instance_valid(right_elbow) and not right_elbow.angular_limit_enabled, "Right elbow hinge has unrestricted 360-degree rotation")
 		var left_knee: PinJoint2D = astronaut.get_node_or_null("LeftKneeJoint") as PinJoint2D
 		var right_knee: PinJoint2D = astronaut.get_node_or_null("RightKneeJoint") as PinJoint2D
 		_check(
@@ -80,7 +84,7 @@ func _test_ik_limits_and_continuity() -> void:
 			var target := shoulder + Vector2(cos(angle), sin(angle)) * 40.0
 			var solution: Dictionary = ARM_IK_014E.solve(
 				shoulder, target, 20.2, 26.9,
-				previous_elbow, preferred_bend, -side, 12.0, 145.0
+				previous_elbow, preferred_bend, -side, 1.0, 179.0
 			)
 			if solution.is_empty():
 				all_solutions_valid = false
@@ -92,27 +96,27 @@ func _test_ik_limits_and_continuity() -> void:
 				all_lengths_preserved = false
 			if not is_equal_approx(elbow.distance_to(solved_target), 26.9):
 				all_lengths_preserved = false
-			if flexion < 11.9 or flexion > 145.1:
+			if flexion < 0.9 or flexion > 179.1:
 				all_flexion_bounded = false
 			maximum_step_px = maxf(maximum_step_px, elbow.distance_to(previous_elbow))
 			previous_elbow = elbow
 		_check(all_solutions_valid, "IK returns a valid solution throughout the target sweep")
 		_check(all_lengths_preserved, "IK preserves both rigid limb segment lengths")
-		_check(all_flexion_bounded, "IK avoids straight and excessively folded elbow poses")
+		_check(all_flexion_bounded, "IK retains almost full flexion while avoiding numerical singularities")
 		_check(maximum_step_px < 15.0, "Elbow solution remains continuous as the cursor crosses the shoulder axis")
 		var extension_solution: Dictionary = ARM_IK_014E.solve(
 			shoulder, shoulder + Vector2(500.0, 0.0), 20.2, 26.9,
-			previous_elbow, preferred_bend, -side, 12.0, 145.0
+			previous_elbow, preferred_bend, -side, 1.0, 179.0
 		)
 		_check(not extension_solution.is_empty() and bool(extension_solution.get("extension_limited", false)), "IK clamps targets beyond maximum extension")
 		var folding_solution: Dictionary = ARM_IK_014E.solve(
 			shoulder, shoulder, 20.2, 26.9,
-			previous_elbow, preferred_bend, -side, 12.0, 145.0
+			previous_elbow, preferred_bend, -side, 1.0, 179.0
 		)
 		_check(not folding_solution.is_empty() and bool(folding_solution.get("folding_limited", false)), "IK clamps targets inside minimum folded reach")
 		var overhead_solution: Dictionary = ARM_IK_014E.solve(
 			shoulder, Vector2(0.0, -60.0), 20.2, 26.9,
-			Vector2(31.0 * side, 7.0), preferred_bend, -side, 12.0, 145.0
+			Vector2(31.0 * side, 7.0), preferred_bend, -side, 1.0, 179.0
 		)
 		var overhead_clearance_px: float = -INF
 		if not overhead_solution.is_empty():

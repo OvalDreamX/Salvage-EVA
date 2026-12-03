@@ -1,9 +1,11 @@
 extends RefCounted
 
-## Two-bone arm IK with a bounded elbow flexion range and continuity-based
-## branch selection. Angles are returned in world space, in radians.
-const DEFAULT_MIN_FLEXION_DEGREES: float = 12.0
-const DEFAULT_MAX_FLEXION_DEGREES: float = 145.0
+## Two-bone arm IK with near-full geometric flexion and continuity-based
+## branch selection. The physical elbow hinge has no angular stop; these small
+## singularity margins only keep the position solver numerically well-defined.
+## Angles are returned in world space, in radians.
+const DEFAULT_MIN_FLEXION_DEGREES: float = 1.0
+const DEFAULT_MAX_FLEXION_DEGREES: float = 179.0
 const DISTANCE_EPSILON_PX: float = 0.01
 const BRANCH_TIE_EPSILON: float = 0.0001
 

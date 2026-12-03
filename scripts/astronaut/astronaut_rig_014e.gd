@@ -1,15 +1,17 @@
 extends "res://scripts/astronaut/astronaut_rig_014d.gd"
 
-## 0.1.4e anatomy refactor:
-## - continuity-based, bounded arm IK;
+## 0.1.4e corrective anatomy refactor:
+## - continuity-based, near-full-range arm IK and physically unlimited elbows;
 ## - complete upper-arm/forearm rendering;
-## - a compact, flexed neutral leg pose.
-## Hand interaction, torso control, and kick behaviour remain inherited from 0.1.4d.
+## - a compact, flexed neutral leg pose within both mirrored hip limits.
+## Grip/latch semantics remain inherited from 0.1.4d; capture polling is extended
+## by hand_body_014e.gd to verify sensor overlap directly against physics space.
 
 const ARM_IK_014E: Script = preload("res://scripts/astronaut/arm_ik_solver_014e.gd")
+const HAND_BODY_014E: Script = preload("res://scripts/astronaut/hand_body_014e.gd")
 
-const ARM_IK_MIN_FLEXION_DEGREES_014E: float = 12.0
-const ARM_IK_MAX_FLEXION_DEGREES_014E: float = 145.0
+const ARM_IK_MIN_FLEXION_DEGREES_014E: float = 1.0
+const ARM_IK_MAX_FLEXION_DEGREES_014E: float = 179.0
 const ARM_PREFERRED_BEND_DOWNWARD_014E: float = 0.35
 const LEG_KNEE_LIMIT_DEGREES_014E: float = 110.0
 
@@ -29,6 +31,19 @@ func get_arm_rest_anchors_m_014e(side: float) -> Dictionary:
 		"elbow": Vector2(0.31 * safe_side, 0.07),
 		"wrist": Vector2(0.21 * safe_side, 0.32)
 	}
+
+func _create_hand(hand_name: String, local_position: Vector2, rest_offset: Vector2) -> RigidBody2D:
+	var hand: RigidBody2D = HAND_BODY_014E.new() as RigidBody2D
+	hand.name = hand_name
+	hand.add_to_group("astronaut")
+	hand.collision_layer = ASTRONAUT_LAYER
+	hand.collision_mask = WORLD_LAYER
+	hand.call("configure", self, torso, rest_offset)
+	add_child(hand)
+	hand.global_position = torso.to_global(local_position)
+	hand.global_rotation = torso.global_rotation
+	_body_parts.append(hand)
+	return hand
 
 func _build_arm(side: float, side_name: String, hand_color: Color) -> void:
 	var anchors_m: Dictionary = get_arm_rest_anchors_m_014e(side)
@@ -50,9 +65,13 @@ func _build_arm(side: float, side_name: String, hand_color: Color) -> void:
 	var shoulder_joint: PinJoint2D = _make_pin_joint(
 		torso, upper_arm, torso.to_global(shoulder), side_name + "ShoulderJoint", 155.0
 	)
+	# The elbow is a freely rotating hinge. Do not apply a PinJoint2D angular
+	# stop here: the pose controller selects a useful IK solution, but it must
+	# never mechanically prevent the elbow from rotating through a full turn.
 	var elbow_joint: PinJoint2D = _make_pin_joint(
-		upper_arm, forearm, torso.to_global(elbow), side_name + "ElbowJoint", 155.0
+		upper_arm, forearm, torso.to_global(elbow), side_name + "ElbowJoint", 0.0
 	)
+	elbow_joint.angular_limit_enabled = false
 	_make_pin_joint(
 		forearm, hand, torso.to_global(wrist), side_name + "WristJoint",
 		82.0, true, 2.6, 3.0, 5.0
@@ -124,13 +143,14 @@ func _build_leg(side: float, side_name: String) -> void:
 
 func get_leg_rest_pose_m_014e(side: float) -> Dictionary:
 	var safe_side: float = -1.0 if side < 0.0 else 1.0
-	# Preserve the 0.1.4d thigh/shank lengths while changing their angles.
-	# The thigh sits about 50 degrees from screen-down; the shank about 114.
-	# Both segment rotations remain within the hip and ankle joint limits.
+	# Preserve the 0.1.4d thigh/shank lengths while keeping the neutral
+	# thigh inside the existing +/-38 degree hip limit on BOTH sides. Most of
+	# the visible flexion is moved into the knee rather than forcing the left
+	# thigh against its hip stop.
 	return {
 		"hip": Vector2(0.09 * safe_side, 0.26),
-		"knee": Vector2(0.3309382 * safe_side, 0.5471390),
-		"ankle": Vector2(0.1425945 * safe_side, 0.9701658)
+		"knee": Vector2(0.2717228 * safe_side, 0.5878366),
+		"ankle": Vector2(0.0767228 * safe_side, 1.0078366)
 	}
 
 ## Called dynamically by the inherited 0.1.4c physics loop. There is one
