@@ -1,0 +1,22 @@
+SALVAGE-EVA 0.1.4e PATCH
+
+BASELINE
+This patch is built for the 0.1.4d repository state (commit:
+74a4459c8b56f985e398a2a5197e32fe0b20931b).
+
+INSTALL
+1. Make a backup or commit your current local project.
+2. Extract this ZIP into the Godot project root (the folder containing project.godot).
+3. Allow the files to overwrite existing files when prompted. The patch intentionally
+   replaces scenes/main.tscn and README.md, and adds the 0.1.4e scripts/tests/docs.
+4. Open the project in Godot 4.7.2 and run the main scene.
+
+TESTS
+Run the existing regression suite first:
+  godot --headless --path . --script res://tests/test.gd
+
+Then run the new anatomy suite:
+  godot --headless --path . --script res://tests/test_014e.gd
+
+This build environment did not contain Godot, so neither suite has been executed
+as part of patch creation. The new tests are included for local verification.

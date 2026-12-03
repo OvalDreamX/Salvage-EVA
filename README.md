@@ -1,4 +1,4 @@
-# Salvage-EVA — 0.1.4d
+# Salvage-EVA — 0.1.4e
 
 Godot 4.7.2 prototype for a physics-driven EVA astronaut, zero-gravity movement, and mouse-controlled hand interaction.
 
@@ -32,14 +32,14 @@ The project uses an explicit SI adapter:
 - Linear velocity is displayed in metres per second.
 - Moment of inertia is cached and exposed internally in kg*m^2.
 
-## 0.1.4d changes
+## 0.1.4e changes
 
-- Restored early hand capture with a 13 cm sensor radius. In 0.1.4c, the sensor was only 7.5 cm, just 1 cm larger than the hand collision radius.
-- Inset handhold and starting-panel collision shapes by 3 px per edge, and cargo-box collision shapes by 2.5 px per edge, inside their visible outlines. Room boundary colliders remain unchanged.
-- Fixed same-button latch unlocking for both free-space and surface latches.
-- Free-space latched hands continue polling for contact after mouse release. On contact, the latch is rebased to the object's grip anchor with zero inherited offset.
-- Improved kick feedback to show contact and aim validity.
-- Tuned the articulated leg motor to 80–220 N*m, a 0.28–0.50 s extension, and a temporary ±68° hip range. The original hip range is restored after each kick. No direct impulse is added.
+- Replaced cursor-height-dependent elbow bend selection with a continuity-based solver that follows the nearest previous elbow solution; shifted the neutral arm chain slightly outward/down while preserving segment lengths to improve helmet clearance on overhead reaches.
+- Added 12–145 degree elbow flexion bounds, avoiding near-straight and excessively folded IK poses.
+- Fixed both forearm visuals; they now participate in the arm draw pass before the torso/helmet, preserving natural occlusion while hand markers remain on top.
+- Moved knees outward/upward and ankles inward/downward into a compact, flexed resting posture.
+- Preserved the 14-body articulated skeleton, 13 joints, and 75 kg human mass model.
+- Hand interaction, grip/latch behaviour, torso control, and kick behaviour remain unchanged from 0.1.4d.
 
 ## F3 calibration
 
@@ -51,15 +51,19 @@ The calibration sliders change runtime tuning only; they do not rewrite source c
 
 ## Tests (PowerShell)
 
-Run from the project root:
+Run both the existing regression suite and the new anatomy-specific suite from the project root:
 
 ```powershell
 $godot = "C:\Path\To\Godot_v4.7.2-stable_win64_console.exe"
 & $godot --headless --path . --script "res://tests/test.gd"
 if ($LASTEXITCODE -ne 0) {
-    throw "Tests failed. Exit code: $LASTEXITCODE"
+    throw "Existing regression suite failed. Exit code: $LASTEXITCODE"
+}
+& $godot --headless --path . --script "res://tests/test_014e.gd"
+if ($LASTEXITCODE -ne 0) {
+    throw "0.1.4e anatomy tests failed. Exit code: $LASTEXITCODE"
 }
 Write-Host "All tests passed."
 ```
 
-See `docs/versions/0.1.1.md`, `docs/versions/0.1.2.md`, `docs/versions/0.1.3.md`, `docs/versions/0.1.4.md`, `docs/versions/0.1.4b.md`, `docs/versions/0.1.4c.md`, and `docs/versions/0.1.4d.md` for release history and implementation notes.
+See `docs/versions/0.1.1.md`, `docs/versions/0.1.2.md`, `docs/versions/0.1.3.md`, `docs/versions/0.1.4.md`, `docs/versions/0.1.4b.md`, `docs/versions/0.1.4c.md`, `docs/versions/0.1.4d.md`, and `docs/versions/0.1.4e.md` for release history and implementation notes.
