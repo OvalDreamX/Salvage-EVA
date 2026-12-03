@@ -1,7 +1,9 @@
 extends RefCounted
 
-## Segment mass fractions based on the de Leva (1996) adult male segment model.
-## Applied to a configurable 75 kg reference crewmember. Fractions sum to 1.0.
+## de Leva (1996) segment mass fractions for an adult male.
+## Limb fractions describe one limb; each is therefore assigned in full to
+## both the left and right segment. Bilateral totals are formed by multiplying
+## the per-limb values by two in total_profile_mass().
 const REFERENCE_HUMAN_MASS_KG: float = 75.0
 const MASS_FRACTIONS := {
 	"torso": 0.4346,
@@ -14,8 +16,10 @@ const MASS_FRACTIONS := {
 	"foot": 0.0137
 }
 
-static func segment_mass(segment: String, side_count: int = 1) -> float:
-	return REFERENCE_HUMAN_MASS_KG * float(MASS_FRACTIONS.get(segment, 0.0)) / float(maxi(side_count, 1))
+## _side_count is retained for compatibility with 0.1.4 callers. The source
+## fractions are already per-side, so this parameter must not divide mass.
+static func segment_mass(segment: String, _side_count: int = 1) -> float:
+	return REFERENCE_HUMAN_MASS_KG * float(MASS_FRACTIONS.get(segment, 0.0))
 
 static func total_profile_mass() -> float:
 	var total: float = REFERENCE_HUMAN_MASS_KG * float(MASS_FRACTIONS["torso"] + MASS_FRACTIONS["head"])

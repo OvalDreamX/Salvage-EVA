@@ -42,7 +42,7 @@ func _build_hud() -> void:
 	panel.add_child(layout)
 
 	var title := Label.new()
-	title.text = "SALVAGE TEST BAY  /  0.1.4"
+	title.text = "SALVAGE TEST BAY  /  0.1.4b"
 	title.add_theme_font_size_override("font_size", 18)
 	layout.add_child(title)
 
