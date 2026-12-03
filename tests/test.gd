@@ -7,9 +7,10 @@ const TWO_BONE_IK: Script = preload("res://scripts/astronaut/two_bone_ik.gd")
 const ANGULAR_SERVO: Script = preload("res://scripts/physics/angular_servo.gd")
 const PHYSICS_UNITS: Script = preload("res://scripts/physics/physics_units.gd")
 const HUMAN_MASS: Script = preload("res://scripts/astronaut/human_mass_profile.gd")
-const ASTRONAUT_RIG: Script = preload("res://scripts/astronaut/astronaut_rig_014c.gd")
+const ASTRONAUT_RIG: Script = preload("res://scripts/astronaut/astronaut_rig_014d.gd")
 const ASTRONAUT_RIG_014B: Script = preload("res://scripts/astronaut/astronaut_rig_014b.gd")
 const HAND_BODY_014C: Script = preload("res://scripts/astronaut/hand_body_014c.gd")
+const HAND_BODY_014D: Script = preload("res://scripts/astronaut/hand_body_014d.gd")
 
 var _failures: int = 0
 var _assertions: int = 0
@@ -50,7 +51,7 @@ func _run_tests() -> void:
 	_check(true, "Astronaut rig script loads and exposes its runtime API")
 
 	_test_anatomical_rig(astronaut)
-	_test_hands_and_room(astronaut, main_scene)
+	await _test_hands_and_room(astronaut, main_scene)
 	await _test_equipment_integration(astronaut)
 	_test_render_hierarchy(astronaut)
 	_test_hud(astronaut, main_scene)
@@ -134,7 +135,8 @@ func _test_hands_and_room(astronaut: Node, main_scene: Node) -> void:
 	var right_hand: RigidBody2D = astronaut.get("right_hand") as RigidBody2D
 	_check(is_instance_valid(left_hand), "Left hand body exists")
 	_check(is_instance_valid(right_hand), "Right hand body exists")
-	_check(is_instance_valid(right_hand) and right_hand.has_method("apply_mouse_motion"), "Scene creates 0.1.4c relative-control hand bodies")
+	_check(is_instance_valid(right_hand) and right_hand.has_method("apply_mouse_motion"), "Scene creates relative-control hand bodies")
+	_check(is_instance_valid(right_hand) and right_hand.get_script().resource_path == "res://scripts/astronaut/hand_body_014d.gd", "Scene instantiates 0.1.4d hand interaction logic")
 	if is_instance_valid(right_hand):
 		var estimated_force_n: Vector2 = right_hand.call("estimate_hand_load", right_hand.global_position + Vector2(100.0, 0.0))
 		_check(estimated_force_n.length() > 0.0, "Hand load estimator returns SI force for displaced target")
@@ -147,8 +149,16 @@ func _test_hands_and_room(astronaut: Node, main_scene: Node) -> void:
 	_check(is_instance_valid(start_handle), "Room creates the starting wall handhold")
 	if is_instance_valid(start_handle):
 		_check(is_equal_approx(GRIP_RULES.get_strength(start_handle), 1.0), "Starting wall handhold has 100% grabbability")
+		var handle_collision: CollisionShape2D = start_handle.get_child(0) as CollisionShape2D
+		var handle_shape: RectangleShape2D = handle_collision.shape as RectangleShape2D if is_instance_valid(handle_collision) else null
+		_check(is_instance_valid(handle_shape) and handle_shape.size.x <= 4.0 and handle_shape.size.y <= 74.0, "Handhold collider is inset from its visible size")
 	var crate: PhysicsBody2D = room.get_node_or_null("CargoBox_Small") as PhysicsBody2D
 	_check(is_instance_valid(crate), "Room creates a test cargo box")
+	if is_instance_valid(crate):
+		var crate_collision: CollisionShape2D = crate.get_child(0) as CollisionShape2D
+		var crate_shape: RectangleShape2D = crate_collision.shape as RectangleShape2D if is_instance_valid(crate_collision) else null
+		var crate_visual_size: Vector2 = crate.get("box_size_px")
+		_check(is_instance_valid(crate_shape) and crate_shape.size.x < crate_visual_size.x and crate_shape.size.y < crate_visual_size.y, "Cargo collider is inset from the visible box shell")
 	if is_instance_valid(right_hand) and is_instance_valid(crate):
 		right_hand.call("set_control_active", true)
 		var grabbed: bool = bool(right_hand.call("try_grab_body", crate))
@@ -171,8 +181,8 @@ func _test_hands_and_room(astronaut: Node, main_scene: Node) -> void:
 		var sensor_collision: CollisionShape2D = grab_sensor.get_child(0) as CollisionShape2D if is_instance_valid(grab_sensor) else null
 		var sensor_circle: CircleShape2D = sensor_collision.shape as CircleShape2D if is_instance_valid(sensor_collision) else null
 		_check(
-			is_instance_valid(sensor_circle) and is_equal_approx(sensor_circle.radius, 7.5),
-			"Capture sensor begins grip just before physical hand contact"
+			is_instance_valid(sensor_circle) and is_equal_approx(sensor_circle.radius, 13.0),
+			"Capture sensor detects the object well before physical hand contact"
 		)
 		_check(
 			is_equal_approx(HAND_BODY_014C.spring_damping_coefficient_ns_per_m_014c(0.4575, 2200.0, 0.92), 58.37470685),
@@ -204,11 +214,58 @@ func _test_hands_and_room(astronaut: Node, main_scene: Node) -> void:
 		_check(bool(right_hand.get("is_latched")), "Stationary grip latches after the configured delay")
 		right_hand.call("set_control_active", false)
 		_check(bool(right_hand.get("is_gripping")), "Mouse release preserves a latched physical grip")
-		right_hand.call("unlock_latch")
-		_check(not bool(right_hand.get("is_latched")), "Next press can clear a hand latch")
+		astronaut.call("_press_hand_control", right_hand)
+		_check(not bool(right_hand.get("is_latched")), "Same-button press clears a surface latch")
+		_check(bool(right_hand.get("is_control_active")), "Same-button press resumes control after releasing a surface latch")
 		_check(not bool(right_hand.get("is_gripping")), "Unlocking a latched grip releases its spring")
 		_check(right_hand.get("grip_spring") == null, "Unlocking clears the damped grip spring")
 		_check(right_hand.collision_layer == 2 and right_hand.collision_mask == 1, "Unlocking restores hand-to-world collision")
+		# A free-space latch must also clear on the matching button press.
+		right_hand.call("set_control_active", true)
+		right_hand.call("set_control_target", right_hand.global_position + Vector2(20.0, 0.0))
+		right_hand.call("latch_current_target")
+		right_hand.call("set_control_active", false)
+		_check(bool(right_hand.get("is_latched")) and not bool(right_hand.get("is_gripping")), "Free-space latch enters its own lock state")
+		astronaut.call("_press_hand_control", right_hand)
+		_check(not bool(right_hand.get("is_latched")), "Same-button press clears a free-space latch")
+		_check(bool(right_hand.get("is_control_active")), "Same-button press resumes mouse control after unlatching")
+		right_hand.call("set_control_active", false)
+		# Exercise the left-hand path too: both mouse buttons must unlock their
+		# own hand, not accidentally route through the right-hand state.
+		if is_instance_valid(left_hand) and is_instance_valid(crate):
+			left_hand.call("set_control_active", true)
+			var left_grabbed: bool = bool(left_hand.call("try_grab_body", crate))
+			_check(left_grabbed, "Left hand can establish its own surface grip")
+			if left_grabbed:
+				left_hand.call("latch_current_target")
+				left_hand.call("set_control_active", false)
+				astronaut.call("_press_hand_control", left_hand)
+				_check(not bool(left_hand.get("is_latched")) and not bool(left_hand.get("is_gripping")), "Left-button press unlocks and releases the left surface latch")
+				_check(bool(left_hand.get("is_control_active")), "Left-button press resumes left-hand control")
+				left_hand.call("_on_grab_sensor_body_exited", crate)
+				left_hand.call("set_control_active", false)
+		# A free-space latch must keep checking its proximity sensor after release.
+		# Disable only the hand body's physical collision for this deterministic
+		# overlap check; the independent Area2D grab sensor remains active.
+		right_hand.collision_layer = 0
+		right_hand.collision_mask = 0
+		right_hand.linear_velocity = Vector2.ZERO
+		right_hand.angular_velocity = 0.0
+		right_hand.set("_capture_cooldown", 0.0)
+		right_hand.global_position = start_handle.global_position
+		right_hand.call("set_control_target", start_handle.global_position)
+		right_hand.call("latch_current_target")
+		right_hand.call("set_control_active", false)
+		await physics_frame
+		await physics_frame
+		_check(bool(right_hand.get("is_gripping")) and bool(right_hand.get("is_latched")), "Released free-space latch auto-captures an overlapping handhold")
+		if bool(right_hand.get("is_latched")):
+			astronaut.call("_press_hand_control", right_hand)
+			right_hand.call("_on_grab_sensor_body_exited", start_handle)
+		else:
+			right_hand.collision_layer = 2
+			right_hand.collision_mask = 1
+		right_hand.call("set_control_active", false)
 		# A fast approach is suppressed until the sensor exits and the user
 		# deliberately moves the mouse away, preventing a delayed re-grab.
 		right_hand.call("_on_grab_sensor_body_exited", crate)
@@ -231,9 +288,13 @@ func _test_hands_and_room(astronaut: Node, main_scene: Node) -> void:
 		right_hand.call("set_control_active", false)
 		var latched_before_contact: bool = bool(right_hand.call("try_grab_body", crate))
 		_check(latched_before_contact, "A free-space latch can capture a surface after mouse release")
-		_check(bool(right_hand.get("is_latched")) and bool(right_hand.get("is_gripping")), "Capture preserves a pre-existing latch")
+		_check(bool(right_hand.get("is_latched")) and bool(right_hand.get("is_gripping")), "Capture converts a free-space latch into a surface latch")
 		var precontact_target: Vector2 = right_hand.call("get_effective_target_world")
-		_check(precontact_target.distance_to(right_hand.get("latched_target_world")) < 0.01, "Pre-contact latch preserves its target after attachment")
+		var latched_anchor: Vector2 = right_hand.get("grip_anchor_world")
+		var surface_latch_offset: Vector2 = right_hand.get("relative_target_offset_world")
+		_check(surface_latch_offset.is_zero_approx(), "Surface capture clears the old free-space latch offset")
+		_check(precontact_target.distance_to(latched_anchor) < 0.01, "Surface latch target is rebased to the contacted grip anchor")
+		_check(not bool(right_hand.get("is_control_active")), "Released free-space latch attaches without requiring a held mouse button")
 		right_hand.call("unlock_latch")
 		right_hand.call("set_control_active", false)
 		# Sustained spring overload must release the grip and suppress immediate
@@ -392,6 +453,26 @@ func _test_input_controller_calibration() -> void:
 	)
 	_check(HAND_BODY_014C.can_capture_approach_014c(1350.0), "Approach speed at the capture limit is accepted")
 	_check(not HAND_BODY_014C.can_capture_approach_014c(1350.1), "Approach speed above the capture limit is rejected")
+	_check(
+		is_zero_approx(ASTRONAUT_RIG.kick_hip_relative_target_014d(Vector2.DOWN, 0.0)),
+		"Kick leg target aligns with the neutral downward extension direction"
+	)
+	_check(
+		absf(ASTRONAUT_RIG.kick_hip_relative_target_014d(Vector2.LEFT, 0.0)) <= deg_to_rad(68.0) + 0.0001,
+		"Kick hip target respects the temporary expanded joint range"
+	)
+	_check(
+		ASTRONAUT_RIG.is_kick_aim_aligned_014d(Vector2.UP, Vector2.DOWN),
+		"Kick accepts an aim direction that sends the astronaut away from the contact surface"
+	)
+	_check(
+		not ASTRONAUT_RIG.is_kick_aim_aligned_014d(Vector2.DOWN, Vector2.DOWN),
+		"Kick rejects an aim direction into the contact surface"
+	)
+	_check(
+		is_equal_approx(ASTRONAUT_RIG.kick_torque_for_charge_014d(0.75), 220.0),
+		"Fully charged articulated kick reaches its configured 220 N*m motor torque"
+	)
 
 func _test_two_bone_ik() -> void:
 	var forward_solution: Dictionary = TWO_BONE_IK.solve(Vector2.ZERO, Vector2(30.0, 0.0), 20.0, 20.0, 1.0)

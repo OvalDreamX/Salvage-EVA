@@ -1,8 +1,8 @@
 [gd_scene load_steps=4 format=3]
 
-[ext_resource type="Script" path="res://scripts/main_014c.gd" id="1_main"]
-[ext_resource type="Script" path="res://scripts/room/room.gd" id="2_room"]
-[ext_resource type="Script" path="res://scripts/astronaut/astronaut_rig_014c.gd" id="3_astronaut"]
+[ext_resource type="Script" path="res://scripts/main_014d.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/room/room_014d.gd" id="2_room"]
+[ext_resource type="Script" path="res://scripts/astronaut/astronaut_rig_014d.gd" id="3_astronaut"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
