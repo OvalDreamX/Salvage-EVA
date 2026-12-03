@@ -11,5 +11,6 @@ script = ExtResource("1_main")
 script = ExtResource("2_room")
 
 [node name="Astronaut" type="Node2D" parent="."]
+; 1.30 m left of the room origin at 100 px/m.
 position = Vector2(-130, 0)
 script = ExtResource("3_astronaut")

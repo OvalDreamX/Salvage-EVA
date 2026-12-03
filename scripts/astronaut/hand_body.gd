@@ -1,12 +1,16 @@
 extends "res://scripts/astronaut/articulated_body.gd"
 
 const GRIP_RULES: Script = preload("res://scripts/physics/grip_rules.gd")
+const PHYSICS_UNITS: Script = preload("res://scripts/physics/physics_units.gd")
+const HUMAN_MASS: Script = preload("res://scripts/astronaut/human_mass_profile.gd")
 
-const LOAD_ESTIMATE_STIFFNESS: float = 22.0
-const LOAD_ESTIMATE_DAMPING: float = 11.0
-const MAX_ESTIMATED_LOAD: float = 3000.0
+## Virtual hand-target spring, expressed in SI units.
+const LOAD_ESTIMATE_STIFFNESS_N_PER_M: float = 900.0
+const LOAD_ESTIMATE_DAMPING_NS_PER_M: float = 130.0
+const MAX_ESTIMATED_LOAD_N: float = 3000.0
 const GRIP_OVERLOAD_TIME: float = 0.14
 const GRAB_COOLDOWN_AFTER_SLIP: float = 0.24
+const SLIP_FLASH_DURATION: float = 0.22
 
 var character_root: Node2D
 var torso_body: RigidBody2D
@@ -22,18 +26,15 @@ var grip_joint: PinJoint2D
 var _grab_sensor: Area2D
 var _overload_time: float = 0.0
 var _grab_cooldown: float = 0.0
+var _slip_flash_time: float = 0.0
 
-func configure(
-	owner_root: Node2D,
-	torso: RigidBody2D,
-	rest_offset: Vector2
-) -> void:
+func configure(owner_root: Node2D, torso: RigidBody2D, rest_offset: Vector2) -> void:
 	character_root = owner_root
 	torso_body = torso
 	rest_local_offset = rest_offset
 
 func _ready() -> void:
-	mass = 0.38
+	mass = HUMAN_MASS.segment_mass("hand", 2)
 	gravity_scale = 0.0
 	linear_damp = 0.0
 	angular_damp = 0.0
@@ -42,7 +43,7 @@ func _ready() -> void:
 	collision_mask = 3
 
 	var hand_shape := CircleShape2D.new()
-	hand_shape.radius = 6.5
+	hand_shape.radius = PHYSICS_UNITS.meters_to_pixels(0.065)
 	var hand_collision := CollisionShape2D.new()
 	hand_collision.shape = hand_shape
 	add_child(hand_collision)
@@ -54,7 +55,7 @@ func _ready() -> void:
 	_grab_sensor.monitoring = true
 	_grab_sensor.monitorable = false
 	var sensor_shape := CircleShape2D.new()
-	sensor_shape.radius = 13.0
+	sensor_shape.radius = PHYSICS_UNITS.meters_to_pixels(0.13)
 	var sensor_collision := CollisionShape2D.new()
 	sensor_collision.shape = sensor_shape
 	_grab_sensor.add_child(sensor_collision)
@@ -74,12 +75,13 @@ func get_rest_target_world() -> Vector2:
 	return global_position
 
 func estimate_hand_load(target_world: Vector2) -> Vector2:
-	var position_error: Vector2 = target_world - global_position
-	var requested_force: Vector2 = (
-		position_error * LOAD_ESTIMATE_STIFFNESS
-		- linear_velocity * LOAD_ESTIMATE_DAMPING
+	var position_error_m: Vector2 = PHYSICS_UNITS.vector_pixels_to_meters(target_world - global_position)
+	var velocity_m_s: Vector2 = PHYSICS_UNITS.pixels_per_second_to_meters_per_second(linear_velocity)
+	var requested_force_n: Vector2 = (
+		position_error_m * LOAD_ESTIMATE_STIFFNESS_N_PER_M
+		- velocity_m_s * LOAD_ESTIMATE_DAMPING_NS_PER_M
 	)
-	return requested_force.limit_length(MAX_ESTIMATED_LOAD)
+	return requested_force_n.limit_length(MAX_ESTIMATED_LOAD_N)
 
 func try_grab_body(target: PhysicsBody2D) -> bool:
 	if is_gripping or not is_instance_valid(target):
@@ -105,7 +107,7 @@ func try_grab_body(target: PhysicsBody2D) -> bool:
 	_overload_time = 0.0
 	return true
 
-func release_grip() -> void:
+func release_grip(show_slip_flash: bool = false) -> void:
 	if is_instance_valid(grip_joint):
 		grip_joint.queue_free()
 	grip_joint = null
@@ -113,31 +115,37 @@ func release_grip() -> void:
 	grip_strength = 0.0
 	is_gripping = false
 	_overload_time = 0.0
+	if show_slip_flash:
+		_slip_flash_time = SLIP_FLASH_DURATION
+
+func is_slip_flashing() -> bool:
+	return _slip_flash_time > 0.0
 
 func _physics_process(delta: float) -> void:
 	if _grab_cooldown > 0.0:
 		_grab_cooldown = maxf(0.0, _grab_cooldown - delta)
-
 	if is_gripping and not is_instance_valid(grip_target):
 		release_grip()
 
 	var target_world: Vector2 = control_target_world
 	if not is_control_active:
 		target_world = get_rest_target_world()
-
 	estimated_grip_load = estimate_hand_load(target_world)
 
 	if is_gripping and is_control_active:
-		var break_force: float = GRIP_RULES.get_break_force(grip_strength)
-		if estimated_grip_load.length() > break_force:
+		var break_force_n: float = GRIP_RULES.get_break_force(grip_strength)
+		if estimated_grip_load.length() > break_force_n:
 			_overload_time += delta
 		else:
 			_overload_time = maxf(0.0, _overload_time - delta * 2.0)
 		if _overload_time >= GRIP_OVERLOAD_TIME:
-			release_grip()
+			release_grip(true)
 			_grab_cooldown = GRAB_COOLDOWN_AFTER_SLIP
 	elif is_control_active and _grab_cooldown <= 0.0:
 		_try_auto_grab()
+
+func _process(delta: float) -> void:
+	_slip_flash_time = maxf(0.0, _slip_flash_time - delta)
 
 func _try_auto_grab() -> void:
 	if not is_instance_valid(_grab_sensor):
