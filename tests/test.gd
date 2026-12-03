@@ -19,7 +19,6 @@ func _run_tests() -> void:
 	_test_two_bone_ik()
 	_test_angular_servo()
 	_test_si_units_and_anthropometry()
-	_test_kick_calibration()
 
 	var main_scene: Node = MAIN_SCENE.instantiate()
 	root.add_child(main_scene)
@@ -28,7 +27,23 @@ func _run_tests() -> void:
 	await physics_frame
 
 	var astronaut: Node = main_scene.get_node_or_null("Astronaut")
-	_check(astronaut != null, "Main scene creates the astronaut")
+	if astronaut == null:
+		_check(false, "Main scene creates the astronaut")
+		main_scene.queue_free()
+		await process_frame
+		printerr("\nRESULT: FAIL — %d assertions, %d failures. Main scene has no astronaut node." % [_assertions, _failures])
+		quit(maxi(_failures, 1))
+		return
+	_check(true, "Main scene creates the astronaut")
+	if not astronaut.has_method("get_body_count"):
+		_check(false, "Astronaut rig script loads and exposes its runtime API")
+		main_scene.queue_free()
+		await process_frame
+		printerr("\nRESULT: FAIL — %d assertions, %d failures. Rig load failure stopped dependent tests." % [_assertions, _failures])
+		quit(maxi(_failures, 1))
+		return
+	_check(true, "Astronaut rig script loads and exposes its runtime API")
+	_test_kick_calibration()
 	if astronaut != null:
 		_check(int(astronaut.call("get_body_count")) == 14, "Astronaut creates 14 anatomical physics bodies")
 		_check(int(astronaut.call("get_total_physics_body_count")) == 14, "Undressed astronaut has no equipment bodies")

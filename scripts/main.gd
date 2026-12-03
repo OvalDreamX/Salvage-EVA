@@ -11,11 +11,17 @@ var _joint_stiffness_value: Label
 
 func _ready() -> void:
 	_build_hud()
-	astronaut.connect("debug_toggled", _on_debug_toggled)
+	if astronaut.has_signal("debug_toggled"):
+		astronaut.connect("debug_toggled", _on_debug_toggled)
+	else:
+		_status_label.text = "ERROR: astronaut rig script did not load. Check the first script error."
+		push_error("Astronaut node is missing debug_toggled; astronaut_rig.gd may not have loaded.")
 
 func _process(delta: float) -> void:
+	if not is_instance_valid(_status_label) or not astronaut.has_method("get_status_text"):
+		return
 	_status_elapsed += delta
-	if _status_elapsed >= 0.1 and is_instance_valid(_status_label):
+	if _status_elapsed >= 0.1:
 		_status_elapsed = 0.0
 		_status_label.text = str(astronaut.call("get_status_text"))
 
@@ -36,7 +42,7 @@ func _build_hud() -> void:
 	panel.add_child(layout)
 
 	var title := Label.new()
-	title.text = "SALVAGE TEST BAY  /  0.1.3"
+	title.text = "SALVAGE TEST BAY  /  0.1.4"
 	title.add_theme_font_size_override("font_size", 18)
 	layout.add_child(title)
 

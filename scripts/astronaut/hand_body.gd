@@ -1,7 +1,6 @@
 extends "res://scripts/astronaut/articulated_body.gd"
 
 const GRIP_RULES: Script = preload("res://scripts/physics/grip_rules.gd")
-const PHYSICS_UNITS: Script = preload("res://scripts/physics/physics_units.gd")
 const HUMAN_MASS: Script = preload("res://scripts/astronaut/human_mass_profile.gd")
 
 ## Virtual hand-target spring, expressed in SI units.

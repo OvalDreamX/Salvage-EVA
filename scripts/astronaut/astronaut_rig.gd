@@ -106,9 +106,9 @@ func _build_rig() -> void:
 
 func _build_arm(side: float, side_name: String, hand_color: Color) -> void:
 	# Neutral microgravity posture: shoulders abducted, elbows flexed, hands relaxed.
-	var shoulder := PHYSICS_UNITS.vector_meters_to_pixels(Vector2(0.18 * side, -0.13))
-	var elbow := PHYSICS_UNITS.vector_meters_to_pixels(Vector2(0.43 * side, -0.29))
-	var wrist := PHYSICS_UNITS.vector_meters_to_pixels(Vector2(0.48 * side, -0.04))
+	var shoulder: Vector2 = PHYSICS_UNITS.vector_meters_to_pixels(Vector2(0.18 * side, -0.13))
+	var elbow: Vector2 = PHYSICS_UNITS.vector_meters_to_pixels(Vector2(0.43 * side, -0.29))
+	var wrist: Vector2 = PHYSICS_UNITS.vector_meters_to_pixels(Vector2(0.48 * side, -0.04))
 	var upper_arm := _create_segment(
 		side_name + "UpperArm", shoulder, elbow,
 		HUMAN_MASS.segment_mass("upper_arm", 2), PHYSICS_UNITS.meters_to_pixels(0.05), hand_color
@@ -150,9 +150,9 @@ func _build_arm(side: float, side_name: String, hand_color: Color) -> void:
 
 func _build_leg(side: float, side_name: String) -> void:
 	# Narrow hip/knee spacing prevents the wide sideways split seen in 0.1.2.
-	var hip := PHYSICS_UNITS.vector_meters_to_pixels(Vector2(0.09 * side, 0.26))
-	var knee := PHYSICS_UNITS.vector_meters_to_pixels(Vector2(0.17 * side, 0.65))
-	var ankle := PHYSICS_UNITS.vector_meters_to_pixels(Vector2(0.08 * side, 1.08))
+	var hip: Vector2 = PHYSICS_UNITS.vector_meters_to_pixels(Vector2(0.09 * side, 0.26))
+	var knee: Vector2 = PHYSICS_UNITS.vector_meters_to_pixels(Vector2(0.17 * side, 0.65))
+	var ankle: Vector2 = PHYSICS_UNITS.vector_meters_to_pixels(Vector2(0.08 * side, 1.08))
 	var upper_leg := _create_segment(
 		side_name + "UpperLeg", hip, knee,
 		HUMAN_MASS.segment_mass("thigh", 2), PHYSICS_UNITS.meters_to_pixels(0.065), COLOR_SUIT_SHADE

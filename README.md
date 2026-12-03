@@ -1,4 +1,4 @@
-# Salvage-EVA — 0.1.3
+# Salvage-EVA — 0.1.4
 
 Godot 4.7.2 prototype for a physics-driven EVA astronaut, zero-gravity movement, and mouse-controlled hand interaction.
 
@@ -53,4 +53,4 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "All tests passed."
 ```
 
-See `docs/versions/0.1.1.md`, `docs/versions/0.1.2.md`, and `docs/versions/0.1.3.md` for release history and implementation notes.
+See `docs/versions/0.1.1.md`, `docs/versions/0.1.2.md`, `docs/versions/0.1.3.md`, and `docs/versions/0.1.4.md` for release history and implementation notes.
