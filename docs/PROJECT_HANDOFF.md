@@ -1,11 +1,11 @@
 # SALVAGE-EVA — Project Handoff / Source-of-Truth Context
 
 **Updated:** 2026-12-04  
-**Current implementation:** v0.1.6a hotfix patch prepared; local Godot validation pending  
-**Last locally accepted release:** v0.1.4 (user confirmed all four release test suites pass after the contact-test harness correction)  
+**Current implementation:** v0.1.7 patch prepared; local Godot validation pending  
+**Last locally accepted release:** v0.1.6a (user confirmed gameplay and `test.gd` work after the v0.1.6a hotfix)  
 **Engine:** Godot 4.7.2 stable  
 **Repository:** https://github.com/OvalDreamX/Salvage-EVA/tree/OvalDreamX-patch-1  
-**Branch head inspected:** `4b4eadb8863c7faafea64cf5270baaced01839be`
+**Branch:** `OvalDreamX-patch-1` (current files fetched and inspected for this phase)
 
 This file is the current project handoff. Treat the latest user-supplied project files and inspected GitHub branch as authoritative if they differ from this document.
 
@@ -121,7 +121,7 @@ One authoritative controller per joint. IK, stabilization and passive controller
 
 ## 6. v0.1.6 — Articulated legs, physical push-off and global motor tuning
 
-**Patch prepared; local Godot validation pending.**
+**v0.1.6a hotfix accepted by the user.** The user reports that gameplay and `test.gd` both work after the hotfix added the missing `two_bone_ik.gd` dependency and corrected the typed-array return. The patch author did not execute Godot locally.
 
 - CTRL activates leg aiming independently of LMB/RMB. Both use the hand system's shared world cursor, including the virtual cursor while the mouse is captured.
 - Outside the ±15° head-forward cone, the controller selects the lower-cost leg. Within the cone, both legs activate with separated lateral targets.
@@ -133,13 +133,12 @@ One authoritative controller per joint. IK, stabilization and passive controller
 - F3 is one consolidated slider-only panel with nine controls. Former diagnostic text and checkboxes are removed from the active UI.
 - Free-floating stabilization default is now 0.02; overall and braced defaults remain 1.0.
 - The v0.1.5 regression test is updated for the new 0.02 default; earlier historical support-interpolation calculations remain parameterized.
-- **Validation status:** no Godot 4.7.2 executable was available to the patch author. The six test suites and live physics have not been run here.
+- **Validation status:** user confirmed the v0.1.6a gameplay and `test.gd` work. The patch author did not have a Godot 4.7.2 executable and did not run the engine tests locally.
 
 ## 7. GitHub and source-of-truth handling
 
 - Inspected repository: `OvalDreamX/Salvage-EVA`, branch `OvalDreamX-patch-1`.
-- Last inspected branch head: `4b4eadb8863c7faafea64cf5270baaced01839be`.
-- The branch was inspected only; no commits or pushes were made by the assistant.
+- Relevant source files were fetched from the named branch during v0.1.7 planning and implementation. No commit or push was made by the assistant.
 - On the next task, inspect the current branch head again and compare it with the latest project files available in the conversation. Report discrepancies before making changes.
 - Never assume the inspected commit remains current if the branch has moved.
 
@@ -151,3 +150,22 @@ Be direct, concise and technically rigorous. Identify weak design choices and ex
 ## v0.1.6a hotfix note
 
 The first v0.1.6 patch omitted `scripts/astronaut/two_bone_ik.gd`, although `leg_controller.gd` preloads it. This prevented the leg controller from parsing and caused downstream static-helper lookup and runtime controller-instantiation failures. The hotfix includes the dependency and makes `choose_leg_sides()` return an explicitly typed `Array[String]` for every selection branch. The user's reported engine log is the basis for this correction; local Godot execution remains pending.
+
+
+## v0.1.7 — Whole-body movement integration and leg joint soft limits
+
+**Implementation prepared; Godot validation pending.** The user confirmed that v0.1.6a works in gameplay and in `test.gd`, and confirmed physical leg push-off through contact and articulated joint movement without a scripted impulse.
+
+- Configures leg joint angular-offset soft limits from each joint's captured neutral pose: hips ±165°; left knee -70°/+125°; right knee -125°/+70°; left ankle -135°/+45°; right ankle -45°/+135°.
+- Knee and ankle ranges are mirrored because the rig's left/right joint rotation signs and foot geometry are opposite.
+- The hip envelope was retained after sampling the current IK geometry: representative useful forward/diagonal targets approach 160°. A 120° hip limit would clip routine aiming.
+- The modeled foot needs about 126° of ankle offset for the representative forward target. A symmetric ±65° limit would prevent the current foot alignment and risk compromising push-off, so the useful direction is permitted asymmetrically on each side.
+- Existing `JointServoController` remains the sole torque authority. IK target requests are clamped; no second controller, hard joint stop or infinite-force constraint is introduced.
+- Exposes requested and accepted joint targets, target clipping, current range overrun and signed correction error in servo diagnostics.
+- Leg IK debug output reports per-joint limits and `LIMITED REACH`; the cursor preview uses the warning color for this status.
+- Adds regression coverage for normal forward reach, explicit near-target clipping and concurrent arm/leg activation; combined physical grip + push-off + torso stabilization remains a manual runtime acceptance test.
+- The existing leg probe/contact/push-off/retract state machine and physical reaction-force implementation are intentionally unchanged.
+- Adds `versions/v0.1.7/tests/test_runner.gd` for soft-limit math, mirrored knee limits, runtime configuration of all six leg joints, target clipping, correction direction and arm-limit regression.
+- Manual validation still required for combined grip + push-off + torso stabilization, both-leg activation, sustained momentum and full regression.
+
+Source baseline: branch `OvalDreamX-patch-1`. Assistant inspected the relevant source files but did not commit or push.

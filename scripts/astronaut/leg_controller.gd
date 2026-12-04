@@ -19,6 +19,19 @@ const RETRACT_TIME_SECONDS: float = 0.32
 const CONTACT_ALIGNMENT_TOLERANCE_DEGREES: float = 65.0
 const PUSH_INTO_SURFACE_PX: float = 24.0
 
+# Joint ranges are offsets from the captured neutral pose. The knee limits are
+# mirrored because the left and right legs use opposite positive rotation signs.
+# Keep the existing hip envelope: current useful forward/diagonal IK poses
+# approach 160 degrees from the captured neutral configuration.
+const HIP_LIMIT_DEGREES: Vector2 = Vector2(-165.0, 165.0)
+# The knee's extension direction is opposite on the mirrored legs.
+const LEFT_KNEE_LIMIT_DEGREES: Vector2 = Vector2(-70.0, 125.0)
+const RIGHT_KNEE_LIMIT_DEGREES: Vector2 = Vector2(-125.0, 70.0)
+# The modeled foot is canted relative to the lower leg at rest. Forward foot
+# alignment requests about -126 degrees on the left and +126 on the right.
+const LEFT_ANKLE_LIMIT_DEGREES: Vector2 = Vector2(-135.0, 45.0)
+const RIGHT_ANKLE_LIMIT_DEGREES: Vector2 = Vector2(-45.0, 135.0)
+
 var _rig: Node2D
 var _side: String
 var _torso: RigidBody2D
@@ -90,9 +103,29 @@ func configure(
 	_thigh_length_px = maxf(1.0, thigh_proximal_local.distance_to(thigh_distal_local))
 	_lower_length_px = maxf(1.0, lower_proximal_local.distance_to(lower_distal_local))
 	_foot_length_px = maxf(1.0, foot_proximal_local.distance_to(foot_distal_local))
+	_apply_joint_limits()
 	process_physics_priority = -20
 	set_physics_process(true)
 	_set_motor_active(false)
+
+func _apply_joint_limits() -> void:
+	for joint_name in ["hip", "knee", "ankle"]:
+		var servo: Node = _get_joint_servo(joint_name)
+		if not is_instance_valid(servo) or not servo.has_method("set_angle_limits"):
+			push_error("LegController %s could not configure the %s joint soft limits." % [_side, joint_name])
+			continue
+		var limits_degrees: Vector2 = get_joint_limit_degrees(_side, joint_name)
+		servo.call("set_angle_limits", deg_to_rad(limits_degrees.x), deg_to_rad(limits_degrees.y))
+
+func _get_joint_servo(joint_name: String) -> Node:
+	match joint_name:
+		"hip":
+			return _hip_servo
+		"knee":
+			return _knee_servo
+		"ankle":
+			return _ankle_servo
+	return null
 
 func set_aim_input(active: bool, target_world: Vector2) -> void:
 	if not active:
@@ -259,6 +292,11 @@ func _update_leg_ik(target_world: Vector2) -> void:
 	_hip_servo.call("set_target_relative_angle", desired_hip_relative)
 	_knee_servo.call("set_target_relative_angle", desired_knee_relative)
 	_ankle_servo.call("set_target_relative_angle", desired_ankle_relative)
+	var hip_limits: Dictionary = _get_joint_limit_debug(_hip_servo)
+	var knee_limits: Dictionary = _get_joint_limit_debug(_knee_servo)
+	var ankle_limits: Dictionary = _get_joint_limit_debug(_ankle_servo)
+	var any_target_clipped: bool = bool(hip_limits.get("target_clipped", false)) or bool(knee_limits.get("target_clipped", false)) or bool(ankle_limits.get("target_clipped", false))
+	var any_actual_outside: bool = bool(hip_limits.get("current_angle_outside_limits", false)) or bool(knee_limits.get("current_angle_outside_limits", false)) or bool(ankle_limits.get("current_angle_outside_limits", false))
 	_last_ik_solution = {
 		"valid": true,
 		"hip_world": hip_world,
@@ -267,7 +305,26 @@ func _update_leg_ik(target_world: Vector2) -> void:
 		"foot_target_world": target_world,
 		"desired_hip_relative_rad": desired_hip_relative,
 		"desired_knee_relative_rad": desired_knee_relative,
-		"desired_ankle_relative_rad": desired_ankle_relative
+		"desired_ankle_relative_rad": desired_ankle_relative,
+		"joint_limits": {"hip": hip_limits, "knee": knee_limits, "ankle": ankle_limits},
+		"target_clipped": any_target_clipped,
+		"actual_outside_limits": any_actual_outside,
+		"limit_saturated": any_target_clipped or any_actual_outside
+	}
+
+func _get_joint_limit_debug(servo: Node) -> Dictionary:
+	if not is_instance_valid(servo) or not servo.has_method("get_debug_state"):
+		return {}
+	var servo_state: Dictionary = servo.call("get_debug_state")
+	return {
+		"minimum_deg": rad_to_deg(float(servo_state.get("minimum_angle_offset_rad", 0.0))),
+		"maximum_deg": rad_to_deg(float(servo_state.get("maximum_angle_offset_rad", 0.0))),
+		"requested_deg": rad_to_deg(float(servo_state.get("requested_target_angle_offset_rad", 0.0))),
+		"target_deg": rad_to_deg(float(servo_state.get("target_angle_offset_rad", 0.0))),
+		"actual_deg": rad_to_deg(float(servo_state.get("current_angle_offset_rad", 0.0))),
+		"target_clipped": bool(servo_state.get("target_clipped", false)),
+		"current_angle_outside_limits": bool(servo_state.get("current_angle_outside_limits", false)),
+		"limit_error_deg": rad_to_deg(float(servo_state.get("limit_error_rad", 0.0)))
 	}
 
 func _assess_physical_contacts() -> Dictionary:
@@ -334,9 +391,12 @@ func _references_valid() -> bool:
 
 func get_debug_state() -> Dictionary:
 	var assessment: Dictionary = _assess_physical_contacts()
+	var joint_limits_debug: Dictionary = _last_ik_solution.get("joint_limits", {})
 	var status: String = _state
 	if _state == STATE_PROBE and bool(assessment.get("contact", false)) and not bool(assessment.get("valid", false)):
 		status = "CONTACT BUT POOR ALIGNMENT"
+	elif (_state == STATE_PROBE or _state == STATE_ALIGN) and bool(_last_ik_solution.get("limit_saturated", false)):
+		status = "LIMITED REACH"
 	elif _state == STATE_PROBE or _state == STATE_ALIGN:
 		status = "SEARCHING"
 	return {
@@ -354,8 +414,28 @@ func get_debug_state() -> Dictionary:
 		"foot_tip_world": _get_foot_tip_world(),
 		"target_world": _target_world,
 		"push_target_world": _push_target_world,
+		"joint_limits": joint_limits_debug.duplicate(true),
+		"limit_saturated": bool(_last_ik_solution.get("limit_saturated", false)),
 		"ik": _last_ik_solution.duplicate(true)
 	}
+
+static func get_joint_limit_degrees(side: String, joint_name: String) -> Vector2:
+	match joint_name:
+		"hip":
+			return HIP_LIMIT_DEGREES
+		"knee":
+			if side == "left":
+				return LEFT_KNEE_LIMIT_DEGREES
+			if side == "right":
+				return RIGHT_KNEE_LIMIT_DEGREES
+			return Vector2.ZERO
+		"ankle":
+			if side == "left":
+				return LEFT_ANKLE_LIMIT_DEGREES
+			if side == "right":
+				return RIGHT_ANKLE_LIMIT_DEGREES
+			return Vector2.ZERO
+	return Vector2.ZERO
 
 static func bend_sign_for_aim(side: String, aim_direction_world: Vector2, torso_rotation_rad: float) -> float:
 	if aim_direction_world.length_squared() <= 0.0001:

@@ -194,7 +194,7 @@ func _draw() -> void:
 		var target: Vector2 = to_local(Vector2(state.get("target_world", _aim_target_world)))
 		var status: String = String(state.get("status", "SEARCHING"))
 		var line_color: Color = Color(0.3, 0.88, 1.0, 0.9)
-		if status == "CONTACT BUT POOR ALIGNMENT":
+		if status == "CONTACT BUT POOR ALIGNMENT" or status == "LIMITED REACH":
 			line_color = Color(1.0, 0.55, 0.25, 0.95)
 		elif status == "KICK_READY" or status == "PUSH_OFF":
 			line_color = Color(0.35, 1.0, 0.5, 0.95)
