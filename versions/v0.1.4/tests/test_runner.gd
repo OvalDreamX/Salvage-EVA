@@ -7,6 +7,8 @@ const HandInputControllerScript = preload("res://scripts/astronaut/hand_input_co
 const HandContactBodyScript = preload("res://scripts/grip/hand_contact_body.gd")
 const HandGripControllerScript = preload("res://scripts/grip/hand_grip_controller.gd")
 const MockArmControllerScript = preload("res://versions/v0.1.4/tests/mock_arm_controller.gd")
+const GrabbableSurfaceScript = preload("res://scripts/grip/grabbable_surface.gd")
+
 
 var checks: int = 0
 var failures: int = 0
