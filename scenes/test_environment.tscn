@@ -1,0 +1,206 @@
+[gd_scene format=3 uid="uid://6e2uy28o6iy5"]
+
+[ext_resource type="Script" uid="uid://bc21lijjyup63" path="res://scripts/test_environment.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/astronaut/astronaut_rig.tscn" id="2_rig"]
+[ext_resource type="Script" uid="uid://cc0h3pb0qqid2" path="res://scripts/grip/grabbable_surface.gd" id="3_grabbable"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_cargo"]
+size = Vector2(44, 44)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_fixed_handhold"]
+size = Vector2(56, 12)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_starter_handle"]
+size = Vector2(36, 8)
+
+[node name="TestEnvironment" type="Node2D" unique_id=544526901]
+script = ExtResource("1_main")
+
+[node name="AstronautRig" parent="." unique_id=2116712426 instance=ExtResource("2_rig")]
+position = Vector2(800, 450)
+
+[node name="Cargo10" type="RigidBody2D" parent="." unique_id=1323286890]
+position = Vector2(470, 300)
+collision_layer = 4
+collision_mask = 7
+mass = 10.0
+gravity_scale = 0.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Cargo10" unique_id=1115833830]
+shape = SubResource("RectangleShape2D_cargo")
+
+[node name="Visual" type="Polygon2D" parent="Cargo10" unique_id=1894507127]
+color = Color(0.55, 0.72, 0.45, 1)
+polygon = PackedVector2Array(-24, -24, 24, -24, 24, 24, -24, 24)
+
+[node name="GrabbableSurface" type="Node" parent="Cargo10" unique_id=1926056426]
+script = ExtResource("3_grabbable")
+surface_label = "Cargo10"
+
+[node name="Cargo30" type="RigidBody2D" parent="." unique_id=1894967985]
+position = Vector2(590, 300)
+collision_layer = 4
+collision_mask = 7
+mass = 30.0
+gravity_scale = 0.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Cargo30" unique_id=535571957]
+shape = SubResource("RectangleShape2D_cargo")
+
+[node name="Visual" type="Polygon2D" parent="Cargo30" unique_id=503303046]
+color = Color(0.65, 0.68, 0.4, 1)
+polygon = PackedVector2Array(-24, -24, 24, -24, 24, 24, -24, 24)
+
+[node name="GrabbableSurface" type="Node" parent="Cargo30" unique_id=376140148]
+script = ExtResource("3_grabbable")
+surface_label = "Cargo30"
+
+[node name="Cargo75" type="RigidBody2D" parent="." unique_id=1224008509]
+position = Vector2(710, 300)
+collision_layer = 4
+collision_mask = 7
+mass = 75.0
+gravity_scale = 0.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Cargo75" unique_id=1617952214]
+shape = SubResource("RectangleShape2D_cargo")
+
+[node name="Visual" type="Polygon2D" parent="Cargo75" unique_id=1807746014]
+color = Color(0.72, 0.52, 0.35, 1)
+polygon = PackedVector2Array(-24, -24, 24, -24, 24, 24, -24, 24)
+
+[node name="GrabbableSurface" type="Node" parent="Cargo75" unique_id=308910717]
+script = ExtResource("3_grabbable")
+surface_label = "Cargo75"
+
+[node name="Cargo150" type="RigidBody2D" parent="." unique_id=535472583]
+position = Vector2(830, 300)
+collision_layer = 4
+collision_mask = 7
+mass = 150.0
+gravity_scale = 0.0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Cargo150" unique_id=1912131894]
+shape = SubResource("RectangleShape2D_cargo")
+
+[node name="Visual" type="Polygon2D" parent="Cargo150" unique_id=453894257]
+color = Color(0.75, 0.4, 0.32, 1)
+polygon = PackedVector2Array(-24, -24, 24, -24, 24, 24, -24, 24)
+
+[node name="GrabbableSurface" type="Node" parent="Cargo150" unique_id=1799395795]
+script = ExtResource("3_grabbable")
+surface_label = "Cargo150"
+
+[node name="FixedHandhold" type="StaticBody2D" parent="." unique_id=1592569765]
+position = Vector2(1120, 450)
+collision_layer = 2
+collision_mask = 5
+
+[node name="GrabbableSurface" type="Node" parent="FixedHandhold" unique_id=951999879]
+script = ExtResource("3_grabbable")
+surface_label = "Fixed handhold"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="FixedHandhold" unique_id=626991916]
+shape = SubResource("RectangleShape2D_fixed_handhold")
+
+[node name="Visual" type="Polygon2D" parent="FixedHandhold" unique_id=2082032228]
+color = Color(0.2, 0.72, 0.78, 1)
+polygon = PackedVector2Array(-34, -10, 34, -10, 34, 10, -34, 10)
+
+[node name="StarterHandle" type="StaticBody2D" parent="." unique_id=1200714272]
+position = Vector2(740, 392)
+collision_layer = 2
+collision_mask = 5
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="StarterHandle" unique_id=144227560]
+shape = SubResource("RectangleShape2D_starter_handle")
+
+[node name="Visual" type="Polygon2D" parent="StarterHandle" unique_id=851738294]
+color = Color(0.28, 0.88, 0.72, 1)
+polygon = PackedVector2Array(-20, -6, 20, -6, 20, 6, -20, 6)
+
+[node name="GrabbableSurface" type="Node" parent="StarterHandle" unique_id=1289439472]
+script = ExtResource("3_grabbable")
+surface_label = "Starter handle - left arm"
+
+[node name="StarterHandleLabel" type="Label" parent="." unique_id=1686049811]
+offset_left = 690.0
+offset_top = 365.0
+offset_right = 880.0
+offset_bottom = 385.0
+theme_override_colors/font_color = Color(0.55, 1, 0.85, 1)
+theme_override_font_sizes/font_size = 12
+text = "STARTER HANDLE // LEFT ARM"
+
+[node name="CanvasLayer" type="CanvasLayer" parent="." unique_id=617622590]
+
+[node name="DebugPanel" type="Control" parent="CanvasLayer" unique_id=1412994723]
+layout_mode = 3
+anchors_preset = 0
+offset_left = 18.0
+offset_top = 18.0
+offset_right = 510.0
+offset_bottom = 690.0
+
+[node name="PanelContainer" type="PanelContainer" parent="CanvasLayer/DebugPanel" unique_id=2096815399]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Margin" type="MarginContainer" parent="CanvasLayer/DebugPanel/PanelContainer" unique_id=842612899]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="VBox" type="VBoxContainer" parent="CanvasLayer/DebugPanel/PanelContainer/Margin" unique_id=20298744]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="Title" type="Label" parent="CanvasLayer/DebugPanel/PanelContainer/Margin/VBox" unique_id=401558805]
+layout_mode = 2
+text = "SALVAGE-EVA // ARTICULATED RIG DEBUG"
+
+[node name="SuitMassToggle" type="CheckBox" parent="CanvasLayer/DebugPanel/PanelContainer/Margin/VBox" unique_id=479548968]
+layout_mode = 2
+text = "Include fictional EVA suit mass (75% real EMU)"
+
+[node name="RigDebugToggle" type="CheckBox" parent="CanvasLayer/DebugPanel/PanelContainer/Margin/VBox" unique_id=1275524672]
+layout_mode = 2
+text = "Show joint anchors, links and segment labels"
+
+[node name="MassTotalLabel" type="Label" parent="CanvasLayer/DebugPanel/PanelContainer/Margin/VBox" unique_id=405482248]
+layout_mode = 2
+text = "Loading mass profile..."
+
+[node name="MassBreakdownLabel" type="Label" parent="CanvasLayer/DebugPanel/PanelContainer/Margin/VBox" unique_id=523222836]
+layout_mode = 2
+text = "Loading segment mass distribution..."
+
+[node name="RigStatusLabel" type="Label" parent="CanvasLayer/DebugPanel/PanelContainer/Margin/VBox" unique_id=1865153249]
+layout_mode = 2
+text = "Loading rig status..."
+
+[node name="GripStatusLabel" type="Label" parent="CanvasLayer/DebugPanel/PanelContainer/Margin/VBox" unique_id=1716232782]
+layout_mode = 2
+text = "HAND GRIP STATUS"
+
+[node name="MouseSensitivityTitle" type="Label" parent="CanvasLayer/DebugPanel/PanelContainer/Margin/VBox" unique_id=649876432]
+layout_mode = 2
+text = "RELATIVE MOUSE SENSITIVITY"
+
+[node name="MouseSensitivitySlider" type="HSlider" parent="CanvasLayer/DebugPanel/PanelContainer/Margin/VBox" unique_id=1593147060]
+custom_minimum_size = Vector2(300, 20)
+layout_mode = 2
+min_value = 0.01
+max_value = 0.5
+step = 0.01
+value = 0.09999999999999999
+
+[node name="MouseSensitivityValueLabel" type="Label" parent="CanvasLayer/DebugPanel/PanelContainer/Margin/VBox" unique_id=1161208249]
+layout_mode = 2
+text = "0.10"
