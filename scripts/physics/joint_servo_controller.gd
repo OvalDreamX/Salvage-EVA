@@ -83,6 +83,19 @@ func set_target_relative_angle(target_relative_angle_rad: float) -> void:
 	var target_offset: float = wrapf(target_relative_angle_rad - _neutral_relative_angle_rad, -PI, PI)
 	set_target_angle_offset(target_offset)
 
+## Rebase the reference pose without teleporting either connected rigid body.
+## The existing PD servo moves the joint toward this neutral through torque.
+func set_neutral_relative_angle(relative_angle_rad: float) -> void:
+	_neutral_relative_angle_rad = wrapf(relative_angle_rad, -PI, PI)
+	requested_target_angle_offset_rad = 0.0
+	target_angle_offset_rad = 0.0
+	commanded_target_angle_offset_rad = 0.0
+	current_angle_offset_rad = wrapf(
+		_body_b.global_rotation - _body_a.global_rotation - _neutral_relative_angle_rad,
+		-PI,
+		PI
+	) if is_instance_valid(_body_a) and is_instance_valid(_body_b) else 0.0
+
 func get_neutral_relative_angle() -> float:
 	return _neutral_relative_angle_rad
 

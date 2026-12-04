@@ -6,7 +6,6 @@ const LegControllerScript = preload("res://scripts/astronaut/leg_controller.gd")
 const FootContactBodyScript = preload("res://scripts/astronaut/foot_contact_body.gd")
 
 const BOTH_LEGS_CONE_DEGREES: float = 15.0
-const BOTH_LEGS_LATERAL_OFFSET_PX: float = 12.0
 
 var _rig: Node2D
 var _stabilizer: Node
@@ -122,17 +121,17 @@ func _physics_process(_delta: float) -> void:
 		var cursor_offset: Vector2 = cursor_world - torso.global_position
 		var left_controller: Node = _leg_controllers.get("left") as Node
 		var right_controller: Node = _leg_controllers.get("right") as Node
-		var left_cost: float = float(left_controller.call("get_target_cost", cursor_world)) if is_instance_valid(left_controller) else INF
-		var right_cost: float = float(right_controller.call("get_target_cost", cursor_world)) if is_instance_valid(right_controller) else INF
+		var left_target: Vector2 = Vector2(left_controller.call("get_opposite_aim_target", cursor_world)) if is_instance_valid(left_controller) else cursor_world
+		var right_target: Vector2 = Vector2(right_controller.call("get_opposite_aim_target", cursor_world)) if is_instance_valid(right_controller) else cursor_world
+		var left_cost: float = float(left_controller.call("get_target_cost", left_target)) if is_instance_valid(left_controller) else INF
+		var right_cost: float = float(right_controller.call("get_target_cost", right_target)) if is_instance_valid(right_controller) else INF
 		_selected_sides = choose_leg_sides(cursor_offset, head_forward, left_cost, right_cost, BOTH_LEGS_CONE_DEGREES)
-		var lateral: Vector2 = head_forward.rotated(PI * 0.5)
 		for side in ["left", "right"]:
 			var controller: Node = _leg_controllers.get(side) as Node
 			if not is_instance_valid(controller):
 				continue
 			var selected: bool = _selected_sides.has(side)
-			var side_offset: float = -1.0 if side == "left" else 1.0
-			var target: Vector2 = cursor_world + lateral * side_offset * BOTH_LEGS_LATERAL_OFFSET_PX if _selected_sides.size() == 2 else cursor_world
+			var target: Vector2 = left_target if side == "left" else right_target
 			controller.call("set_aim_input", selected, target)
 	else:
 		for controller_variant in _leg_controllers.values():

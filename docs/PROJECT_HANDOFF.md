@@ -1,8 +1,8 @@
 # SALVAGE-EVA — Project Handoff / Source-of-Truth Context
 
 **Updated:** 2026-12-04  
-**Current implementation:** v0.1.7 patch prepared; local Godot validation pending  
-**Last locally accepted release:** v0.1.6a (user confirmed gameplay and `test.gd` work after the v0.1.6a hotfix)  
+**Current implementation:** v0.1.8 patch prepared; user validation pending  
+**Last user-accepted release:** v0.1.7 (user confirmed tests and gameplay work)  
 **Engine:** Godot 4.7.2 stable  
 **Repository:** https://github.com/OvalDreamX/Salvage-EVA/tree/OvalDreamX-patch-1  
 **Branch:** `OvalDreamX-patch-1` (current files fetched and inspected for this phase)
@@ -102,7 +102,7 @@ Game-assisted stabilization is explicitly allowed. Do not reject it on strict an
 - Feet already have contact monitoring enabled and environment/cargo collision masks. Contacts with bodies in `astronaut_body` group are excluded.
 - F3 exposes enable/disable, rotation rate, overall strength, free-floating strength, braced strength and live diagnostics.
 - No existing arm IK, grip-force or hand-input scripts are modified by v0.1.5.
-- **Validation status:** no Godot binary was available to the patch author. The v0.1.5 tests and live physics have not been executed by the patch author. User must run all five suites locally and perform the manual tests before v0.1.5 is accepted.
+- **Validation status:** the patch author did not have a Godot binary. The user subsequently confirmed v0.1.5 and later regression/gameplay validation in follow-up testing.
 
 ## 5. Architecture rules
 
@@ -154,7 +154,7 @@ The first v0.1.6 patch omitted `scripts/astronaut/two_bone_ik.gd`, although `leg
 
 ## v0.1.7 — Whole-body movement integration and leg joint soft limits
 
-**Implementation prepared; Godot validation pending.** The user confirmed that v0.1.6a works in gameplay and in `test.gd`, and confirmed physical leg push-off through contact and articulated joint movement without a scripted impulse.
+**User-accepted release.** The user confirmed v0.1.6a works in gameplay and in `test.gd`, confirmed physical leg push-off through contact and articulated joint movement without a scripted impulse, then confirmed v0.1.7 gameplay and tests work.
 
 - Configures leg joint angular-offset soft limits from each joint's captured neutral pose: hips ±165°; left knee -70°/+125°; right knee -125°/+70°; left ankle -135°/+45°; right ankle -45°/+135°.
 - Knee and ankle ranges are mirrored because the rig's left/right joint rotation signs and foot geometry are opposite.
@@ -169,3 +169,43 @@ The first v0.1.6 patch omitted `scripts/astronaut/two_bone_ik.gd`, although `leg
 - Manual validation still required for combined grip + push-off + torso stabilization, both-leg activation, sustained momentum and full regression.
 
 Source baseline: branch `OvalDreamX-patch-1`. Assistant inspected the relevant source files but did not commit or push.
+
+
+## 9. v0.1.8 — Opposite leg aiming, narrow rest pose and hand target filtering
+
+**Patch prepared; user validation pending.** The user reported three issues after accepting v0.1.7: legs aim toward the mouse instead of away from it; the legs can splay almost 90 degrees each side and fold toward the head; hands jitter during reaching and possibly gripping, including with suit mass disabled. The user explicitly approved narrowing the resting pose to approximately 15–20 degrees outward per leg and accepted soft joint limits.
+
+### Leg aiming geometry
+
+- The cursor now defines a line through each hip. The target for that foot is reflected across the hip: `foot_target = 2 * hip_world - mouse_world`.
+- Geometric order is foot target → hip → mouse. Each leg calculates its own target using its own hip pivot.
+- Removed the old artificial lateral offset when both legs are active; the two hip pivots already produce separate collinear targets.
+- Side selection still uses cursor direction relative to head-forward; target-cost selection evaluates the reflected target.
+- Mouse-at-hip uses a deterministic target 100 px opposite the headward fallback.
+
+### Narrower leg rest pose and limits
+
+- `JointServoController.set_neutral_relative_angle()` rebases a joint's reference pose without moving bodies or assigning velocity. The existing PD servo moves the physical joints toward the new rest configuration through torque.
+- Left/right thigh neutral relative angles are -163°/+163°, equivalent to 17° outward from the downward torso axis. Shank and foot neutral relative angles are mirrored: left (-27°, +25°), right (+27°, -25°).
+- Soft offsets from this new neutral pose: hip ±45°; left knee -15°/+110°, right knee -110°/+15°; both ankles ±45°.
+- The ranges deliberately limit extreme splay/headward folding. They are tuning values for this planar rig, not a direct clinical joint-angle model. External loads can still exceed soft limits if they overpower the servo.
+
+### Hand jitter investigation and mitigation
+
+- Inspected `HandInputController`/`HandGripController`/`ArmController`/`JointServoController` responsibilities. The cursor target was overwritten directly by render-rate mouse input; the arm IK consumed the latest reference at physics rate with no target filter.
+- `ArmController` now applies a 25 ms exponential low-pass to the target at physics rate and exposes raw/filtered target values plus filter error in debug state.
+- The grip controller continues to feed the same arm IK target from its compliant anchor; the grip force model and gains were not changed.
+- This reduces high-frequency target-reference noise but does **not** prove the physical hand oscillation is resolved. Suit-off jitter may involve servo/grip dynamics. Do not change gains speculatively. Compare suit-on/off and inspect arm servo angular error/velocity/torque plus grip required/applied force if jitter remains.
+
+### Validation status and next steps
+
+- Patch author could not run Godot 4.7.2 in this environment. No GDScript parse, engine test or gameplay result is claimed.
+- User should run `versions/v0.1.8/tests/test_runner.gd`, then the full v0.1.1–v0.1.8 regression suite.
+- Manually verify opposite-ray foot aiming, both-leg target geometry, the narrowed 17° outward rest pose, restricted splay/headward folding, physical push-off, grip-plus-push-off and hand jitter with suit mass both enabled and disabled.
+- If hand jitter persists, obtain a reproducible sequence and telemetry before changing servo gains. Determine whether noise originates in cursor input, IK references, servo response or compliant grip forces.
+- Next phase after v0.1.8 acceptance: use manual test results to decide whether to tune leg reach envelopes or isolate/fix any remaining hand/grip oscillation. Do not introduce new movement systems until the current interaction loop is stable.
+
+### New source files and release files
+
+- Modified: `scripts/astronaut/leg_controller.gd`, `scripts/astronaut/torso_heading_input_controller.gd`, `scripts/physics/joint_servo_controller.gd`, `scripts/astronaut/arm_controller.gd`.
+- Added: `versions/v0.1.8/RELEASE.md`, `versions/v0.1.8/TESTING.md`, `versions/v0.1.8/tests/test_runner.gd`, `docs/NEXT_CHAT_HANDOFF_PROMPT.md`.

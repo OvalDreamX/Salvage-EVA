@@ -19,18 +19,18 @@ const RETRACT_TIME_SECONDS: float = 0.32
 const CONTACT_ALIGNMENT_TOLERANCE_DEGREES: float = 65.0
 const PUSH_INTO_SURFACE_PX: float = 24.0
 
-# Joint ranges are offsets from the captured neutral pose. The knee limits are
-# mirrored because the left and right legs use opposite positive rotation signs.
-# Keep the existing hip envelope: current useful forward/diagonal IK poses
-# approach 160 degrees from the captured neutral configuration.
-const HIP_LIMIT_DEGREES: Vector2 = Vector2(-165.0, 165.0)
-# The knee's extension direction is opposite on the mirrored legs.
-const LEFT_KNEE_LIMIT_DEGREES: Vector2 = Vector2(-70.0, 125.0)
-const RIGHT_KNEE_LIMIT_DEGREES: Vector2 = Vector2(-125.0, 70.0)
-# The modeled foot is canted relative to the lower leg at rest. Forward foot
-# alignment requests about -126 degrees on the left and +126 on the right.
-const LEFT_ANKLE_LIMIT_DEGREES: Vector2 = Vector2(-135.0, 45.0)
-const RIGHT_ANKLE_LIMIT_DEGREES: Vector2 = Vector2(-45.0, 135.0)
+# Limits are angular offsets from a deliberately narrowed neutral/rest pose.
+# The hip envelope prevents near-sideways splay or folding back toward the head.
+const HIP_LIMIT_DEGREES: Vector2 = Vector2(-45.0, 45.0)
+const LEFT_KNEE_LIMIT_DEGREES: Vector2 = Vector2(-15.0, 110.0)
+const RIGHT_KNEE_LIMIT_DEGREES: Vector2 = Vector2(-110.0, 15.0)
+const LEFT_ANKLE_LIMIT_DEGREES: Vector2 = Vector2(-45.0, 45.0)
+const RIGHT_ANKLE_LIMIT_DEGREES: Vector2 = Vector2(-45.0, 45.0)
+
+# Relative joint angles for a 17-degree outward thigh rest pose, a slight
+# inward shank angle, and a near-axis foot orientation.
+const LEFT_REST_RELATIVE_ANGLES_DEGREES: Vector3 = Vector3(-163.0, -27.0, 25.0)
+const RIGHT_REST_RELATIVE_ANGLES_DEGREES: Vector3 = Vector3(163.0, 27.0, -25.0)
 
 var _rig: Node2D
 var _side: String
@@ -103,10 +103,22 @@ func configure(
 	_thigh_length_px = maxf(1.0, thigh_proximal_local.distance_to(thigh_distal_local))
 	_lower_length_px = maxf(1.0, lower_proximal_local.distance_to(lower_distal_local))
 	_foot_length_px = maxf(1.0, foot_proximal_local.distance_to(foot_distal_local))
+	_configure_narrow_rest_pose()
 	_apply_joint_limits()
 	process_physics_priority = -20
 	set_physics_process(true)
 	_set_motor_active(false)
+
+func _configure_narrow_rest_pose() -> void:
+	## Rebase servo neutral angles so the chain returns to a 17-degree
+	## outward thigh pose. No rigid-body transform or velocity is assigned.
+	var rest_angles: Vector3 = get_rest_relative_angles_degrees(_side)
+	for joint_data in [[_hip_servo, rest_angles.x], [_knee_servo, rest_angles.y], [_ankle_servo, rest_angles.z]]:
+		var servo: Node = joint_data[0] as Node
+		if is_instance_valid(servo) and servo.has_method("set_neutral_relative_angle"):
+			servo.call("set_neutral_relative_angle", deg_to_rad(float(joint_data[1])))
+		else:
+			push_error("LegController %s could not set its narrow neutral pose." % _side)
 
 func _apply_joint_limits() -> void:
 	for joint_name in ["hip", "knee", "ankle"]:
@@ -364,6 +376,30 @@ func _assess_physical_contacts() -> Dictionary:
 		return {"valid": false, "contact": false, "alignment": 0.0}
 	return best
 
+func get_opposite_aim_target(mouse_world: Vector2) -> Vector2:
+	## Reflect the mouse through the hip: feet -> hip -> mouse lie on one line.
+	if not is_instance_valid(_torso):
+		return mouse_world
+	var hip_world: Vector2 = _torso.to_global(_hip_anchor_local)
+	var headward_fallback: Vector2 = Vector2.UP.rotated(_torso.global_rotation)
+	return calculate_opposite_aim_target(mouse_world, hip_world, headward_fallback)
+
+static func calculate_opposite_aim_target(mouse_world: Vector2, hip_world: Vector2, headward_fallback: Vector2 = Vector2.UP) -> Vector2:
+	var mouse_from_hip: Vector2 = mouse_world - hip_world
+	if mouse_from_hip.length_squared() <= 0.0001:
+		var fallback: Vector2 = headward_fallback.normalized()
+		if fallback.length_squared() <= 0.0001:
+			fallback = Vector2.UP
+		return hip_world - fallback * 100.0
+	return hip_world - mouse_from_hip
+
+static func get_rest_relative_angles_degrees(side: String) -> Vector3:
+	if side == "left":
+		return LEFT_REST_RELATIVE_ANGLES_DEGREES
+	if side == "right":
+		return RIGHT_REST_RELATIVE_ANGLES_DEGREES
+	return Vector3.ZERO
+
 func get_target_cost(target_world: Vector2) -> float:
 	if not _references_valid():
 		return INF
@@ -413,6 +449,7 @@ func get_debug_state() -> Dictionary:
 		"collider_name": _contact_collider_name,
 		"foot_tip_world": _get_foot_tip_world(),
 		"target_world": _target_world,
+		"rest_relative_angles_degrees": get_rest_relative_angles_degrees(_side),
 		"push_target_world": _push_target_world,
 		"joint_limits": joint_limits_debug.duplicate(true),
 		"limit_saturated": bool(_last_ik_solution.get("limit_saturated", false)),
