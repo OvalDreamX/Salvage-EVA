@@ -1,218 +1,149 @@
 # SALVAGE-EVA — Project Handoff / Source-of-Truth Context
 
-**Prepared:** 2026-12-04  
-**Current project release:** v0.1.4 (test-harness correction pending local confirmation)  
-**Engine target:** Godot 4.7.2 stable  
-**Project type:** Greenfield 2D top-down zero-gravity EVA salvage game  
-**Scale:** 100 pixels = 1 metre  
-**World gravity:** zero  
-**Repository:** User is preparing a GitHub branch; repository URL/branch has not yet been supplied in this handoff.
+**Updated:** 2026-12-04  
+**Current implementation:** v0.1.5 package prepared; local Godot validation pending  
+**Last locally accepted release:** v0.1.4 (user confirmed all four release test suites pass after the contact-test harness correction)  
+**Engine:** Godot 4.7.2 stable  
+**Repository:** https://github.com/OvalDreamX/Salvage-EVA/tree/OvalDreamX-patch-1  
+**Branch head inspected:** `20ebcea93eff70d2d43fb70730eb93b4b05ba9c1`
 
-This document is intended to be supplied to the next ChatGPT conversation together with the current project ZIP and the GitHub branch URL. Treat the actual uploaded project files and repository branch as authoritative over any recollection in a chat summary.
+This file is the current project handoff. Treat the latest user-supplied project files and inspected GitHub branch as authoritative if they differ from this document.
 
 ---
 
-## 1. Developer workflow — mandatory
+## 1. Mandatory development workflow
 
-Act as senior Godot gameplay/physics engineer, technical architect and advisor. User understands game design and systems thinking better than programming; explain consequential technical decisions clearly, without basic programming lectures.
+Act as the senior Godot gameplay/physics engineer, technical architect and development advisor. The user understands game design and systems thinking better than programming; explain consequential technical decisions clearly without basic programming lectures.
 
-For every meaningful feature:
+For each meaningful feature:
 
-1. **Planning mode first.** Inspect the actual current project and relevant code; inspect the supplied GitHub branch when available; trace dependencies and root causes; propose scope, architecture and risks; ask only decisions that materially affect implementation. Do not code during planning.
-2. User approves/corrects the plan.
+1. **Planning mode first.** Inspect the actual current project and relevant code; inspect the supplied/current GitHub branch when available; trace dependencies and root causes; propose scope, architecture and risks; ask only material unresolved questions. Do not code during planning.
+2. Wait for the user's decisions/approval.
 3. **Implementation mode.** Implement the agreed scope incrementally; avoid unrelated rewrites; run available static and engine tests; investigate failures rather than applying speculative fixes.
-4. Deliver a root-relative ZIP patch that extracts directly over the project root. Do not include `.godot`, caches, unrelated files or an unnecessary enclosing directory. Verify ZIP integrity and paths.
-5. Maintain release notes and runnable tests in `versions/vX.Y.Z/`. Provide exact PowerShell commands with a replaceable Godot executable path and exit-code handling.
-6. Distinguish tests actually run by the developer from tests the user must run locally. Never claim Godot tests passed unless they were executed.
-7. Never commit/push to GitHub unless explicitly requested. User manually applies patches and maintains the repository.
+4. Deliver a root-relative ZIP patch that extracts directly over the project root. Exclude `.godot`, caches, temporary files and unrelated project content. Verify archive integrity and paths.
+5. Maintain `versions/vX.Y.Z/RELEASE.md`, `TESTING.md` and meaningful runnable GDScript tests. Provide exact copy-paste PowerShell commands with replaceable Godot executable path and exit-code handling.
+6. Clearly distinguish tests executed by the developer from tests the user must execute locally. Never claim unexecuted engine tests passed.
+7. Never commit or push to GitHub unless explicitly requested. The user manually applies patches and maintains the repository.
 
-For trivial fixes, keep planning brief, but still inspect the exact code and explain the root cause.
+For a genuinely trivial fix, keep planning brief but still inspect the exact code and identify the root cause.
 
-## 2. Core gameplay objective
+## 2. Gameplay objective
 
-The astronaut is not moved by conventional directional controls. No WASD movement, direct character positioning, or artificial torso movement forces that bypass the limbs/environment.
+The astronaut is controlled through physical limb interaction, not conventional directional movement. Do not add WASD movement, direct character positioning or arbitrary torso forces that bypass the limb/environment interaction model.
 
-Primary loop:
+Primary loop: **Reach → Grip → Pull → Release → Drift → Reach again.**
 
-**Reach → Grip → Pull → Release → Drift → Reach again.**
+Leg loop: **Aim → Align legs → Probe → Contact → Push off → Retract.**
 
-Secondary leg loop:
+Hands provide leverage; articulated arms transfer forces; the torso actively tracks a desired heading while remaining responsive to physical disturbances; legs probe and push against actual surfaces; momentum persists after release.
 
-**Aim → Align legs → Probe → Contact → Push off → Retract.**
+Game-assisted stabilization is explicitly allowed. Do not reject it on strict angular-momentum-conservation grounds. Use limited corrective torque and damping as an intentional gameplay aid while allowing strong external forces to overcome it.
 
-Hands provide leverage; articulated arms transfer forces; torso actively stabilizes its desired orientation but remains subject to physics; legs probe and push against real surfaces; momentum persists after release.
+## 3. Confirmed physical/design parameters
 
-The game is allowed to use game-assisted stabilization. Do not insist on strict biomechanical realism when it conflicts with the user's explicit gameplay direction. The user's explicit instruction is that the torso stabilization should use damping and internal torque to mimic unconscious human stabilization in zero-g and apply offset torque without excessive rotation. External contacts still produce real reaction forces, but do not use that fact to reject the requested stabilization behavior.
+- Godot 4.7.2 stable; do not silently upgrade.
+- 100 px = 1 metre; world gravity is zero.
+- Preserve the centralized SI conversion layer in `scripts/physics/physics_units.gd`.
+- Human mass 75 kg; fictional EVA suit mass 108.75 kg (75% of approximately 145 kg real EMU mass); equipped mass 183.75 kg.
+- Suit mass is weighted across body segments and toggleable from F3. The suit segment split is a fictional engineering estimate, not a NASA component-mass claim.
+- Human segment masses and proportions use anthropometric references where practical.
+- Initial rig has 14 rigid bodies and 13 physical joints, with one torque-limited PD controller per joint.
+- Neutral resting pose.
+- Per-hand grip reference 390 N; grip is limited by the astronaut, not boosted by the surface. Test objects use 100% grabbability.
+- Grip spring stiffness 1,800 N/m, damping 90 N·s/m, overload grace 0.08 s.
+- Relative mouse sensitivity starts at 0.10.
+- Hand reach arc is approximately 200 degrees per arm; cursor targets the distal grip point.
 
-## 3. Confirmed physical and design parameters
+## 4. Accepted implementation history
 
-- Godot 4.7.2 stable. Do not upgrade silently.
-- 100 px = 1 m; SI mass/force/torque conventions must be preserved through the existing conversion layer.
-- Astronaut mass baseline: 75 kg human + 108.75 kg fictional EVA suit = 183.75 kg with suit enabled. The suit is 75% of a real EVA suit mass of approximately 145 kg.
-- Suit mass distribution: weighted across body segments; toggleable from F3 debug window.
-- Human mass distribution: anthropometric segment model, not a single torso mass.
-- Initial rig pose: neutral.
-- Joint control: torque-limited servo/PD controllers.
-- Suit segment allocation is a fictional design estimate, not a claimed NASA component-level mass breakdown.
-- Human limb/body mass and segment geometry should use credible anthropometric references where possible.
-- Test-scene grabbable objects all have 100% surface compatibility. This does not exceed the astronaut's own configured grip capacity.
-- Optional cargo objects have varied realistic masses.
-- Per-hand grip reference currently 390 N; two hands 780 N only when both independently apply their own capacity.
-- Initial grip spring stiffness 1,800 N/m; damping 90 N·s/m; overload grace 0.08 s.
-- Relative mouse sensitivity initial value 0.10.
-- Hand aiming sector: approximately 200 degrees per arm around the head-facing reference, adjustable if a better anatomical/gameplay envelope is justified. Cursor denotes the distal grip point.
+### v0.1.1 — Physics foundation
 
-## 4. Current implemented architecture and milestones
+- Greenfield project, zero-gravity test environment and centralized SI conversion layer.
+- Initial mass model and baseline tests.
+- User confirmed local tests passed.
 
-### v0.1.1 — initial physical foundation
+### v0.1.2 — Articulated physics rig
 
-- Greenfield starting project.
-- Physics-unit conversion layer and initial mass model.
-- Test environment and baseline tests.
-- User reports v0.1.1 tests passed locally.
+- 14 independent rigid bodies and 13 PinJoint2D physical connections.
+- Weighted human/suit mass distribution, neutral pose and torque-limited PD joint servos.
+- Astronaut self-collision disabled; environment/cargo collision retained.
+- F3 rig diagnostics and suit-mass toggle.
+- User confirmed v0.1.1 and v0.1.2 tests passed.
 
-### v0.1.2 — articulated physics rig
+### v0.1.3 — Arms and IK
 
-- 14 rigid-body segments and 13 physical joints.
-- Weighted human and fictional suit mass distribution.
-- Neutral initial pose.
-- Torque-limited PD/servo joint controllers.
-- Soft angular ranges handled by the authoritative servo controller rather than depending on unreliable native PinJoint2D angular-limit behavior.
-- Self-collision disabled; environment/cargo collision retained.
-- F3 diagnostics and suit mass toggle.
-- User reports v0.1.1 and v0.1.2 tests passed locally.
+- Independent LMB/RMB arm control.
+- Analytical two-bone IK; elbow-branch continuity and soft constraints; no rigid elbow lock.
+- IK computes targets; existing joint servos remain the sole joint-torque authorities.
+- Approximately 200-degree reach sector and distal grip-point targeting.
+- User confirmed v0.1.1–v0.1.3 tests passed.
 
-### v0.1.3 — arm articulation and IK
+### v0.1.4 — Grip and relative mouse control
 
-- Independent left/right hand reaching: LMB and RMB.
-- Analytical two-bone IK for shoulder/elbow/hand target.
-- Elbow continuity tracking to prevent branch flips.
-- Soft constraints; no hard elbow lock.
-- Existing PD servos remain sole joint torque authorities; IK computes targets only.
-- Approximately 200-degree per-arm aiming sector.
-- Cursor target is the distal grip point.
-- Helmet clearance handled through wrist orientation correction and target projection only when needed.
-- User reports v0.1.1, v0.1.2 and v0.1.3 tests all passed locally.
+- Per-hand contact recorder, proximity sensor and grip state machine.
+- Proximity is advisory; grip requires recorded physical contact with a grabbable `PhysicsBody2D`.
+- Compliant spring-damper point attachment applies force to hand and equal/opposite force to movable cargo.
+- Grip force cap and 0.08 s overload grace.
+- Captured mouse, virtual cursor, independent post-contact relative displacement and cursor restoration.
+- Shift-click forced release.
+- Starter handle within left-arm reach; cargo masses 10, 30, 75 and 150 kg; all test objects 100% grabbable.
+- Initial test issue was a timing defect: the test examined only the last contact snapshot after the solver had already separated the bodies. The test now samples each physics tick and latches the first real contact record. Runtime grip code was not changed for that correction.
+- User confirmed the corrected v0.1.4 suite passes; user also reports all v0.1.1–v0.1.4 suites pass.
 
-### v0.1.4 — grip acquisition and relative mouse control
+### v0.1.5 — Torso heading and active stabilization (package awaiting local validation)
 
-- Each hand has its own contact recorder, proximity Area2D and grip controller.
-- Proximity is advisory only; grip requires actual rigid-body contact with a `PhysicsBody2D` carrying a direct child `GrabbableSurface`.
-- Actual contacts are collected in `HandContactBody._integrate_forces()` using `PhysicsDirectBodyState2D`.
-- Each hand independently reaches, grips, releases and tracks relative displacement.
-- Custom compliant spring-damper point attachment applies force to hand and equal/opposite force to movable cargo at separate local-space anchors.
-- Force is capped at effective hand grip capacity. Overload must persist for 0.08 s before release.
-- Cursor is captured/hidden while at least one grip is active; a virtual cursor remains visible. Restore OS cursor after final grip release.
-- Relative displacement starts at zero on contact and accumulates from post-contact mouse deltas. No absolute cursor position reconstruction.
-- Shift+click force releases and blocks reacquisition until button release.
-- Starter handle included within left arm reach and 200-degree sector in starting test scene.
-- Cargo masses: 10, 30, 75 and 150 kg. Starter handle, fixed handhold and all cargo are 100% grabbable.
-- F3 grip diagnostics include state, candidates, contacts, anchors, mouse displacement, force demand/applied force, limit and overload timer.
+- Adds `TorsoStabilizer`, `TorsoHeadingInputController`, `TorsoHeadingIndicator` and an F3 companion calibration panel.
+- Q rotates the desired heading counterclockwise, E clockwise, both cancel; default target rate 120 degrees/second.
+- Dotted ring follows torso position but does not rotate with the torso. Notch indicates a desired world-space direction initialized from the torso-local vector toward the head.
+- Torque-limited PD controller applies converted torque to the central torso `RigidBody2D`; no transform or angular-velocity assignment. Existing arm/neck/leg servos remain untouched.
+- Default gains: 75 N·m/rad stiffness, 30 N·m·s/rad damping, 45 N·m maximum torque. These are gameplay tuning values, not measured human muscle constants.
+- Free-floating strength 25%, fully braced 100%, overall multiplier 1.0. One support point interpolates to 62.5%; two or more reach 100%.
+- Support points are active hand grips plus feet with actual external rigid-body contact sustained for at least 0.05 seconds.
+- Feet already have contact monitoring enabled and environment/cargo collision masks. Contacts with bodies in `astronaut_body` group are excluded.
+- F3 exposes enable/disable, rotation rate, overall strength, free-floating strength, braced strength and live diagnostics.
+- No existing arm IK, grip-force or hand-input scripts are modified by v0.1.5.
+- **Validation status:** no Godot binary was available to the patch author. The v0.1.5 tests and live physics have not been executed by the patch author. User must run all five suites locally and perform the manual tests before v0.1.5 is accepted.
 
-## 5. Current v0.1.4 test failure and exact diagnosis
+## 5. Architecture rules
 
-User ran the v0.1.4 suite in Godot 4.7.2. Result: **64 checks, 1 failure**. All force-model, mouse, grip acquisition, target identity, relative displacement, release, rig structure, starter handle, sensors, grabbability and input state checks passed except:
-
-`FAIL: Hand contact recorder receives a real rigid-body contact`
-
-Crucially, these same-run checks passed:
-
-- `Physical contact with a grabbable surface enters GRIPPED`
-- `Acquired grip references the actual contacted physics body`
-- `Grip acquisition sends the preserved distal target to the arm controller`
-- `Relative displacement starts at zero on physical contact`
-
-Root cause: `HandContactBody` replaces `_contact_records` with a snapshot of contacts from the latest `_integrate_forces()` call. The original test waited eight physics frames and only then checked the latest snapshot. The physics solver can resolve the initial overlap and separate the bodies after a valid contact was already recorded and consumed by the grip controller. Thus, the final-frame snapshot may be empty even though contact and grip acquisition occurred correctly.
-
-**Correction prepared in this handoff patch:** the test now samples every physics frame, latches the first observed non-empty contact record, and waits for `GRIPPED`. Runtime grip scripts are unchanged. This fixes the test's temporal assumption; it does not weaken the test to accept sensor overlap or fake contact.
-
-The user must rerun the v0.1.4 suite against the corrected patch. Do not claim the correction passed until the user supplies the output.
-
-## 6. Current immediate task
-
-Apply the accompanying v0.1.4 hotfix patch over the current v0.1.4 project. Run at minimum:
-
-```powershell
-$Godot = "C:\Path\To\Godot_v4.7.2-stable_win64_console.exe"
-$Project = (Get-Location).Path
-& $Godot --headless --path $Project --script "res://versions/v0.1.4/tests/test_runner.gd"
-if ($LASTEXITCODE -ne 0) { throw "v0.1.4 tests failed: $LASTEXITCODE" }
-Write-Host "v0.1.4 tests passed."
-```
-
-Also rerun the previous three suites if convenient; the previous local confirmation was that v0.1.1, v0.1.2 and v0.1.3 all passed before this v0.1.4 test correction.
-
-Manual v0.1.4 acceptance still matters: reach the starter handle with LMB, verify actual contact before grip, pull and observe astronaut reaction, release and preserve momentum, pull movable cargo and observe reciprocal movement, test overload, both hands, Shift-click and cursor capture/restoration.
-
-## 7. Next planned milestone — v0.1.5
-
-After the v0.1.4 suite and manual grip interaction are accepted, begin a new **planning cycle** for torso heading and active stabilization. Do not start implementation before inspecting the latest user project/branch and asking only material design questions.
-
-Confirmed design:
-
-- Dotted circular indicator centered on torso.
-- A notch represents desired heading: direction from torso center toward head.
-- Q/E rotate desired heading.
-- Notch rotates independently of actual torso orientation.
-- Torso tracks desired heading using torque, not direct rotation assignment.
-- Stabilization is weaker while free-floating and stronger with one/both hands gripping or feet braced.
-- Enable/disable and adjustable strength values in F3.
-- Torque and damping are game-assisted, limited and must not erase momentum or act as an absolute lock.
-- Preserve physical external forces and avoid directly setting body transform/velocity.
-
-Leg probing/push-off is a later milestone, not part of v0.1.5 unless user explicitly changes scope.
-
-## 8. Later intended milestones
-
-### Legs
-
-- Natural retracted bent-knee resting pose.
-- CTRL activates probing; cursor is aim direction/target.
-- Select best-positioned leg; both may participate for a target directly above the head.
-- Align → slow probe → real foot contact → automatic faster push-off → retract.
-- Releasing CTRL before contact cancels.
-- No kick based solely on aiming line or preview.
-- Initial kick relies on articulated leg physics; no artificial reaction impulse unless testing proves it insufficient.
-- Preview distinguishes no support, contact but invalid alignment, and valid kick readiness.
-
-### Further movement loop
-
-- Improve whole-body interaction and stability.
-- Refine collision geometry and cargo handling.
-- Add further test scenarios only when they validate actual functionality.
-
-## 9. Architectural rules
-
-Keep responsibilities separate:
+Keep the following responsibilities separated:
 
 - Input controller: mouse, Q/E, CTRL, modifiers and cursor mode.
-- Hand controller: reaching/gripping/relative displacement/release state.
+- Hand controller: reaching, grip/release state and relative displacement.
 - Arm solver: IK and elbow configuration only.
-- Grip system: contact records, anchors, compliant forces, grip strength/overload.
-- Torso controller: heading target and stabilization torque.
-- Leg controller: rest/alignment/probe/contact/push-off state machine.
-- Physics rig: body masses, joints and integration.
-- Visual rig: limb rendering, draw order, indicators and debug overlays.
+- Grip system: contact records, anchors, compliant forces, grip strength and overload.
+- Torso stabilizer: desired heading, support-dependent stabilization torque and diagnostics.
+- Leg controller (future): rest/alignment/probe/contact/push-off states.
+- Physics rig: rigid bodies, masses, joints and integration.
+- Visual rig: limb rendering, draw order, heading indicator and debug overlays.
 
-One authoritative controller per joint. IK, stabilizer and passive controller must never compete by applying torque to the same joint. Preserve typed GDScript, explicit units, reusable components, clear state machines and physics updates in appropriate callbacks.
+One authoritative controller per joint. IK, stabilization and passive controllers must not fight over the same joint. Preserve typed GDScript, explicit SI units and physics updates in appropriate callbacks.
 
-## 10. GitHub handoff
+## 6. Next milestone — v0.1.6 planning only
 
-The user intends to upload the complete current project to a GitHub branch. No repository URL or branch name was provided in this conversation.
+After the user confirms v0.1.5 automated tests and manual behavior, begin a fresh planning cycle for the legs. Do not implement before inspecting the latest project/branch.
 
-When available, the next chat should:
+Confirmed leg design:
 
-1. Ask for or use the branch URL supplied by the user.
-2. Inspect the branch and compare it with the uploaded project ZIP/local state.
-3. Treat the user's actual current branch and project as the source of truth; report discrepancies before implementation.
-4. Do not commit or push unless explicitly requested.
-5. Use the project version in the files, not a guessed version from chat history.
+- Natural retracted resting posture with bent knees.
+- CTRL activates probing; cursor sets aim direction/target.
+- Select the best-positioned leg; both may participate for a target directly above the head.
+- Align → slow probe → actual physical foot contact → faster push-off → retract.
+- Releasing CTRL before contact cancels.
+- An aim line alone never means a kick is ready.
+- Initially rely on articulated leg physics for push-off; no separate reaction impulse unless testing proves it necessary.
+- Preview differentiates no support, contact with invalid alignment and valid kick readiness.
 
-## 11. Communication expectations
+No leg probing/push-off system is part of v0.1.5.
 
-- Be direct, concise and technically rigorous.
-- Rate confidence on claims as `[Certain]`, `[Likely]` or `[Guessing]` where useful.
-- Say when a design is technically weak; do not agree merely to be agreeable.
-- Investigate root causes before fixes; no random changes or speculative patching.
-- No unsolicited greetings or filler.
-- Do not re-ask already settled decisions listed in this document.
+## 7. GitHub and source-of-truth handling
+
+- Inspected repository: `OvalDreamX/Salvage-EVA`, branch `OvalDreamX-patch-1`.
+- Last inspected branch head: `20ebcea93eff70d2d43fb70730eb93b4b05ba9c1`.
+- The branch was inspected only; no commits or pushes were made by the assistant.
+- On the next task, inspect the current branch head again and compare with any user-supplied ZIP. Report discrepancies before making changes.
+- Never assume the inspected commit remains current if the branch has moved.
+
+## 8. Communication expectations
+
+Be direct, concise and technically rigorous. Identify weak design choices and explain the practical risk. Investigate root causes before fixes; do not use random changes or speculative patches. Do not repeat already confirmed decisions or claim work/testing that was not performed.

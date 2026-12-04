@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://bc21lijjyup63" path="res://scripts/test_environment.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/astronaut/astronaut_rig.tscn" id="2_rig"]
 [ext_resource type="Script" uid="uid://cc0h3pb0qqid2" path="res://scripts/grip/grabbable_surface.gd" id="3_grabbable"]
+[ext_resource type="Script" path="res://scripts/ui/torso_stabilization_debug_panel.gd" id="4_torso_debug"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_cargo"]
 size = Vector2(44, 44)
@@ -204,3 +205,10 @@ value = 0.09999999999999999
 [node name="MouseSensitivityValueLabel" type="Label" parent="CanvasLayer/DebugPanel/PanelContainer/Margin/VBox" unique_id=1161208249]
 layout_mode = 2
 text = "0.10"
+
+[node name="TorsoStabilizationPanel" type="PanelContainer" parent="CanvasLayer"]
+offset_left = 538.0
+offset_top = 18.0
+offset_right = 908.0
+offset_bottom = 448.0
+script = ExtResource("4_torso_debug")
