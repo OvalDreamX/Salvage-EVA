@@ -1,5 +1,8 @@
 extends RefCounted
 
+## Analytic two-link inverse kinematics shared by arm and leg controllers.
+## Returns the solved target and middle-joint position without moving bodies.
+
 static func solve(
 	start: Vector2,
 	target: Vector2,

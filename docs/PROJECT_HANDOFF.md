@@ -1,11 +1,11 @@
 # SALVAGE-EVA — Project Handoff / Source-of-Truth Context
 
 **Updated:** 2026-12-04  
-**Current implementation:** v0.1.5 package prepared; local Godot validation pending  
+**Current implementation:** v0.1.6a hotfix patch prepared; local Godot validation pending  
 **Last locally accepted release:** v0.1.4 (user confirmed all four release test suites pass after the contact-test harness correction)  
 **Engine:** Godot 4.7.2 stable  
 **Repository:** https://github.com/OvalDreamX/Salvage-EVA/tree/OvalDreamX-patch-1  
-**Branch head inspected:** `20ebcea93eff70d2d43fb70730eb93b4b05ba9c1`
+**Branch head inspected:** `4b4eadb8863c7faafea64cf5270baaced01839be`
 
 This file is the current project handoff. Treat the latest user-supplied project files and inspected GitHub branch as authoritative if they differ from this document.
 
@@ -90,14 +90,14 @@ Game-assisted stabilization is explicitly allowed. Do not reject it on strict an
 - Initial test issue was a timing defect: the test examined only the last contact snapshot after the solver had already separated the bodies. The test now samples each physics tick and latches the first real contact record. Runtime grip code was not changed for that correction.
 - User confirmed the corrected v0.1.4 suite passes; user also reports all v0.1.1–v0.1.4 suites pass.
 
-### v0.1.5 — Torso heading and active stabilization (package awaiting local validation)
+### v0.1.5 — Torso heading and active stabilization (baseline)
 
 - Adds `TorsoStabilizer`, `TorsoHeadingInputController`, `TorsoHeadingIndicator` and an F3 companion calibration panel.
 - Q rotates the desired heading counterclockwise, E clockwise, both cancel; default target rate 120 degrees/second.
 - Dotted ring follows torso position but does not rotate with the torso. Notch indicates a desired world-space direction initialized from the torso-local vector toward the head.
 - Torque-limited PD controller applies converted torque to the central torso `RigidBody2D`; no transform or angular-velocity assignment. Existing arm/neck/leg servos remain untouched.
 - Default gains: 75 N·m/rad stiffness, 30 N·m·s/rad damping, 45 N·m maximum torque. These are gameplay tuning values, not measured human muscle constants.
-- Free-floating strength 25%, fully braced 100%, overall multiplier 1.0. One support point interpolates to 62.5%; two or more reach 100%.
+- Original free-floating strength 25%, fully braced 100%, overall multiplier 1.0. One support point interpolates to 62.5%; two or more reach 100%. v0.1.6 changes the free-floating default to 2%.
 - Support points are active hand grips plus feet with actual external rigid-body contact sustained for at least 0.05 seconds.
 - Feet already have contact monitoring enabled and environment/cargo collision masks. Contacts with bodies in `astronaut_body` group are excluded.
 - F3 exposes enable/disable, rotation rate, overall strength, free-floating strength, braced strength and live diagnostics.
@@ -113,37 +113,41 @@ Keep the following responsibilities separated:
 - Arm solver: IK and elbow configuration only.
 - Grip system: contact records, anchors, compliant forces, grip strength and overload.
 - Torso stabilizer: desired heading, support-dependent stabilization torque and diagnostics.
-- Leg controller (future): rest/alignment/probe/contact/push-off states.
+- Leg controller: owns each leg's rest/alignment/probe/contact/push-off states and changes only its three servo references.
 - Physics rig: rigid bodies, masses, joints and integration.
 - Visual rig: limb rendering, draw order, heading indicator and debug overlays.
 
 One authoritative controller per joint. IK, stabilization and passive controllers must not fight over the same joint. Preserve typed GDScript, explicit SI units and physics updates in appropriate callbacks.
 
-## 6. Next milestone — v0.1.6 planning only
+## 6. v0.1.6 — Articulated legs, physical push-off and global motor tuning
 
-After the user confirms v0.1.5 automated tests and manual behavior, begin a fresh planning cycle for the legs. Do not implement before inspecting the latest project/branch.
+**Patch prepared; local Godot validation pending.**
 
-Confirmed leg design:
-
-- Natural retracted resting posture with bent knees.
-- CTRL activates probing; cursor sets aim direction/target.
-- Select the best-positioned leg; both may participate for a target directly above the head.
-- Align → slow probe → actual physical foot contact → faster push-off → retract.
-- Releasing CTRL before contact cancels.
-- An aim line alone never means a kick is ready.
-- Initially rely on articulated leg physics for push-off; no separate reaction impulse unless testing proves it necessary.
-- Preview differentiates no support, contact with invalid alignment and valid kick readiness.
-
-No leg probing/push-off system is part of v0.1.5.
+- CTRL activates leg aiming independently of LMB/RMB. Both use the hand system's shared world cursor, including the virtual cursor while the mouse is captured.
+- Outside the ±15° head-forward cone, the controller selects the lower-cost leg. Within the cone, both legs activate with separated lateral targets.
+- Each leg has REST → ALIGN → PROBE → KICK_READY → PUSH_OFF → RETRACT states. Releasing CTRL before valid physical contact cancels and retracts.
+- A valid contact is sourced from `PhysicsDirectBodyState2D` contact data, not proximity. Astronaut self-contact is excluded. Broad but finite 65° normal/approach tolerance allows imperfect contacts while rejecting clearly sideways contacts.
+- A valid contact triggers automatically after a short confirmation dwell. Push-off remains committed if CTRL is released, then the leg retracts. A continuous CTRL hold can trigger only one kick; release/repress rearms it.
+- The kick is produced by active joint-servo extension into the physical surface. There is no direct body transform assignment or scripted impulse. The contact solver supplies the reaction.
+- Global Muscle force and Rest joint resistance sliders scale the same per-joint PD controller in ACTIVE and REST modes respectively. Arms and legs select the appropriate mode; the neck remains passive.
+- F3 is one consolidated slider-only panel with nine controls. Former diagnostic text and checkboxes are removed from the active UI.
+- Free-floating stabilization default is now 0.02; overall and braced defaults remain 1.0.
+- The v0.1.5 regression test is updated for the new 0.02 default; earlier historical support-interpolation calculations remain parameterized.
+- **Validation status:** no Godot 4.7.2 executable was available to the patch author. The six test suites and live physics have not been run here.
 
 ## 7. GitHub and source-of-truth handling
 
 - Inspected repository: `OvalDreamX/Salvage-EVA`, branch `OvalDreamX-patch-1`.
-- Last inspected branch head: `20ebcea93eff70d2d43fb70730eb93b4b05ba9c1`.
+- Last inspected branch head: `4b4eadb8863c7faafea64cf5270baaced01839be`.
 - The branch was inspected only; no commits or pushes were made by the assistant.
-- On the next task, inspect the current branch head again and compare with any user-supplied ZIP. Report discrepancies before making changes.
+- On the next task, inspect the current branch head again and compare it with the latest project files available in the conversation. Report discrepancies before making changes.
 - Never assume the inspected commit remains current if the branch has moved.
 
 ## 8. Communication expectations
 
 Be direct, concise and technically rigorous. Identify weak design choices and explain the practical risk. Investigate root causes before fixes; do not use random changes or speculative patches. Do not repeat already confirmed decisions or claim work/testing that was not performed.
+
+
+## v0.1.6a hotfix note
+
+The first v0.1.6 patch omitted `scripts/astronaut/two_bone_ik.gd`, although `leg_controller.gd` preloads it. This prevented the leg controller from parsing and caused downstream static-helper lookup and runtime controller-instantiation failures. The hotfix includes the dependency and makes `choose_leg_sides()` return an explicitly typed `Array[String]` for every selection branch. The user's reported engine log is the basis for this correction; local Godot execution remains pending.

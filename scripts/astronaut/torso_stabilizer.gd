@@ -6,7 +6,7 @@ const PhysicsUnitsScript = preload("res://scripts/physics/physics_units.gd")
 
 const DEFAULT_HEADING_ROTATION_RATE_DEG_S: float = 120.0
 const DEFAULT_FOOT_CONTACT_DWELL_SECONDS: float = 0.05
-const DEFAULT_FREE_FLOATING_STRENGTH: float = 0.25
+const DEFAULT_FREE_FLOATING_STRENGTH: float = 0.02
 const DEFAULT_BRACED_STRENGTH: float = 1.0
 const DEFAULT_OVERALL_STRENGTH: float = 1.0
 const DEFAULT_STIFFNESS_NM_PER_RAD: float = 75.0
@@ -55,22 +55,16 @@ func _configure_from_parent() -> void:
 	if not is_instance_valid(_rig) or not _rig.has_method("get_body"):
 		push_error("TorsoStabilizer requires an AstronautRig parent.")
 		return
-
 	_torso = _rig.call("get_body", "torso") as RigidBody2D
 	var head: RigidBody2D = _rig.call("get_body", "head_neck") as RigidBody2D
 	_left_foot = _rig.call("get_body", "left_foot") as RigidBody2D
 	_right_foot = _rig.call("get_body", "right_foot") as RigidBody2D
-
 	if not is_instance_valid(_torso) or not is_instance_valid(head):
 		push_error("TorsoStabilizer could not resolve the torso and head bodies.")
 		return
 	if not is_instance_valid(_left_foot) or not is_instance_valid(_right_foot):
 		push_error("TorsoStabilizer could not resolve both foot bodies.")
 		return
-
-	# Capture the actual torso-local direction from the torso origin toward the
-	# head at initialization. This makes the desired heading match the visible
-	# head-facing axis without assuming a particular authored rotation value.
 	var initial_head_axis_local: Vector2 = _torso.to_local(head.global_position)
 	if initial_head_axis_local.length_squared() > 0.0001:
 		_heading_local_axis = initial_head_axis_local.normalized()
@@ -80,24 +74,12 @@ func _configure_from_parent() -> void:
 func _physics_process(delta: float) -> void:
 	if not _configured or not is_instance_valid(_torso):
 		return
-
 	var turn_direction: float = get_turn_direction(_q_held, _e_held)
 	if not is_zero_approx(turn_direction):
-		_desired_heading_rad = advance_heading_target(
-			_desired_heading_rad,
-			turn_direction,
-			heading_rotation_rate_deg_s,
-			delta
-		)
-
+		_desired_heading_rad = advance_heading_target(_desired_heading_rad, turn_direction, heading_rotation_rate_deg_s, delta)
 	_update_foot_bracing(delta)
 	last_support_points = _count_support_points()
-	last_support_strength = calculate_support_strength(
-		last_support_points,
-		free_floating_strength,
-		braced_strength
-	)
-
+	last_support_strength = calculate_support_strength(last_support_points, free_floating_strength, braced_strength)
 	last_heading_error_rad = wrapf(_desired_heading_rad - get_actual_heading_rad(), -PI, PI)
 	var output: Dictionary = calculate_torque_output(
 		last_heading_error_rad,
@@ -111,30 +93,19 @@ func _physics_process(delta: float) -> void:
 	last_scaled_torque_request_nm = float(output["scaled_request_nm"])
 	last_effective_maximum_torque_nm = float(output["effective_maximum_torque_nm"])
 	last_applied_torque_nm = float(output["applied_torque_nm"]) if enabled else 0.0
-
 	if enabled and not is_zero_approx(last_applied_torque_nm):
 		var engine_torque: float = PhysicsUnitsScript.newton_meters_to_engine_torque(last_applied_torque_nm)
 		_torso.apply_torque(engine_torque)
 
 func _update_foot_bracing(delta: float) -> void:
-	_left_foot_contact_elapsed = advance_contact_dwell(
-		_left_foot_contact_elapsed,
-		_has_external_contact(_left_foot),
-		delta
-	)
-	_right_foot_contact_elapsed = advance_contact_dwell(
-		_right_foot_contact_elapsed,
-		_has_external_contact(_right_foot),
-		delta
-	)
+	_left_foot_contact_elapsed = advance_contact_dwell(_left_foot_contact_elapsed, _has_external_contact(_left_foot), delta)
+	_right_foot_contact_elapsed = advance_contact_dwell(_right_foot_contact_elapsed, _has_external_contact(_right_foot), delta)
 	_left_foot_braced = is_foot_braced(_left_foot_contact_elapsed, DEFAULT_FOOT_CONTACT_DWELL_SECONDS)
 	_right_foot_braced = is_foot_braced(_right_foot_contact_elapsed, DEFAULT_FOOT_CONTACT_DWELL_SECONDS)
 
 func _has_external_contact(foot: RigidBody2D) -> bool:
 	if not is_instance_valid(foot) or not foot.contact_monitor or foot.max_contacts_reported <= 0:
 		return false
-	# get_colliding_bodies() is real rigid-body contact reporting, not Area2D
-	# overlap. All astronaut segments share this group and are excluded.
 	var colliding_bodies: Array[Node2D] = foot.get_colliding_bodies()
 	return contains_external_contact(colliding_bodies)
 
@@ -207,13 +178,10 @@ func get_debug_state() -> Dictionary:
 	}
 
 static func get_turn_direction(q_held: bool, e_held: bool) -> float:
-	# Godot 2D positive angular direction is clockwise (screen Y points down).
-	# Q therefore subtracts from the world angle; E adds to it.
 	return float(int(e_held) - int(q_held))
 
 static func advance_heading_target(current_rad: float, turn_direction: float, rate_deg_s: float, delta: float) -> float:
-	var next_heading: float = current_rad + turn_direction * deg_to_rad(rate_deg_s) * maxf(delta, 0.0)
-	return wrapf(next_heading, -PI, PI)
+	return wrapf(current_rad + turn_direction * deg_to_rad(rate_deg_s) * maxf(delta, 0.0), -PI, PI)
 
 static func advance_contact_dwell(current_elapsed: float, has_contact: bool, delta: float) -> float:
 	if not has_contact:

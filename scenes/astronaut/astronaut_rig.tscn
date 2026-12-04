@@ -13,7 +13,7 @@ anthropometry_profile = ExtResource("2_profile")
 [node name="TorsoStabilizer" type="Node" parent="."]
 script = ExtResource("3_stabilizer")
 
-[node name="TorsoHeadingInputController" type="Node" parent="."]
+[node name="TorsoHeadingInputController" type="Node2D" parent="."]
 script = ExtResource("4_heading_input")
 
 [node name="HeadingIndicator" type="Node2D" parent="."]
