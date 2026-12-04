@@ -1,0 +1,20 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/astronaut/astronaut_rig.gd" id="1_rig"]
+[ext_resource type="Resource" path="res://resources/default_anthropometry.tres" id="2_profile"]
+[ext_resource type="Script" path="res://scripts/astronaut/torso_stabilizer.gd" id="3_stabilizer"]
+[ext_resource type="Script" path="res://scripts/astronaut/torso_heading_input_controller.gd" id="4_heading_input"]
+[ext_resource type="Script" path="res://scripts/astronaut/torso_heading_indicator.gd" id="5_heading_indicator"]
+
+[node name="AstronautRig" type="Node2D"]
+script = ExtResource("1_rig")
+anthropometry_profile = ExtResource("2_profile")
+
+[node name="TorsoStabilizer" type="Node" parent="."]
+script = ExtResource("3_stabilizer")
+
+[node name="TorsoHeadingInputController" type="Node" parent="."]
+script = ExtResource("4_heading_input")
+
+[node name="HeadingIndicator" type="Node2D" parent="."]
+script = ExtResource("5_heading_indicator")
